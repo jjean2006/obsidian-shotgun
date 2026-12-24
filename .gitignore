@@ -1,0 +1,22 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+main.js
+*.js.map
+*.tsbuildinfo
+shotgun/
+
+# Obsidian local plugin data & vault config
+data.json
+.obsidian/
+
+# Environment & logs
+.env
+.env.*
+*.log
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+

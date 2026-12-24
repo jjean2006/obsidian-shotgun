@@ -1,0 +1,9 @@
+{
+  "id": "shotgun",
+  "name": "Shotgun",
+  "version": "1.0.0",
+  "minAppVersion": "0.15.0",
+  "description": "Ride shotgun through research, studies, and creation with local AI (Ollama, llama.cpp) and Google Gemini, scoped vault tools, and inline edit review.",
+  "author": "Jacob Jean",
+  "isDesktopOnly": true
+}

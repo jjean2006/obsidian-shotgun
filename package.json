@@ -1,0 +1,33 @@
+{
+  "name": "shotgun",
+  "version": "1.0.0",
+  "description": "Shotgun for Obsidian: an AI assistant riding shotgun through research, studies, and creation with local AI (Ollama, llama.cpp) and Google Gemini.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "ai",
+    "ollama",
+    "llamacpp",
+    "gemini",
+    "local-ai",
+    "chat"
+  ],
+  "author": "Jacob Jean",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "builtin-modules": "^3.3.0",
+    "esbuild": "^0.23.0",
+    "obsidian": "latest",
+    "tslib": "^2.6.3",
+    "typescript": "^5.4.5"
+  },
+  "dependencies": {
+    "@google/genai": "^3.0.0"
+  }
+}

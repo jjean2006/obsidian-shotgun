@@ -1,0 +1,1142 @@
+import { GoogleGenAI } from "@google/genai";
+import { App, Notice, TFile, normalizePath } from "obsidian";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import {
+  ChatCallbacks,
+  ShotgunPluginSettings,
+  ChatMessage,
+  Conversation,
+  MessageUsage,
+  ModelOption,
+  StoredStep,
+  ThinkingLevel,
+  ToolEvent,
+} from "../types";
+import { VaultTools } from "./vaultTools";
+import { OllamaService, isOllamaModelId, stripOllamaPrefix } from "./ollamaService";
+import { LlamaCppService, isLlamaCppModelId, stripLlamaCppPrefix } from "./llamaCppService";
+import {
+  collectStepsText,
+  collectStepsThinking,
+  fnResultStep,
+  formatUserMessageText,
+  isAbortError,
+  mergeMessageUsage,
+  modelOutputStep,
+  parseToolArguments,
+} from "./messageUtils";
+
+export type { ChatCallbacks };
+
+interface StreamResult {
+  id?: string;
+  status?: string;
+  steps: StoredStep[];
+  calls: Array<{ id: string; name: string; arguments: Record<string, any> }>;
+  usage?: MessageUsage;
+}
+
+const NO_MINIMAL_PATTERNS = [
+  /gemini-3\.8-flash/i,
+  /gemini-4-argon/i,
+  /gemini-3\.1-pro/i,
+  /gemini-3-pro/i,
+];
+
+export class GeminiService {
+  private settings: ShotgunPluginSettings;
+  private getApiKeyFn?: () => string;
+  private app?: App;
+  private currentAbortController: AbortController | null = null;
+  private cachedClient: { key: string; client: GoogleGenAI } | null = null;
+  private ollamaService: OllamaService;
+  private llamaCppService: LlamaCppService;
+  public geminiReachable: boolean | null = null;
+
+  constructor(settings: ShotgunPluginSettings, getApiKey?: () => string, app?: App) {
+    this.settings = settings;
+    this.getApiKeyFn = getApiKey;
+    this.app = app;
+    this.ollamaService = new OllamaService(settings);
+    this.llamaCppService = new LlamaCppService(settings);
+  }
+
+  public isOllamaReachable(): boolean | null {
+    return this.ollamaService.lastReachable;
+  }
+
+  public isLlamaCppReachable(): boolean | null {
+    return this.llamaCppService.lastReachable;
+  }
+
+  public isOllamaModelRunning(modelId: string): boolean {
+    return this.ollamaService.isModelRunning(modelId);
+  }
+
+  public getOllamaRunningKeepAlive(modelId: string): boolean | null {
+    return this.ollamaService.getRunningModelKeepAlive(modelId);
+  }
+
+  public async startOllamaModel(modelId: string, keepAlive: boolean): Promise<void> {
+    await this.ollamaService.startModel(modelId, keepAlive);
+  }
+
+  public async stopOllamaModel(modelId: string): Promise<void> {
+    await this.ollamaService.stopModel(modelId);
+  }
+
+  public cleanupOllama() {
+    this.ollamaService.cleanup();
+  }
+
+  private resolveApiKey(): string {
+    if (this.getApiKeyFn) {
+      return this.getApiKeyFn();
+    }
+    return this.settings.apiKey || "";
+  }
+
+  private ai(): GoogleGenAI {
+    const apiKey = this.resolveApiKey();
+    if (!apiKey) {
+      throw new Error(
+        "API key is missing. Please link or create your Google Gemini API key in Shotgun settings (Secure Secret Storage)."
+      );
+    }
+    if (!this.cachedClient || this.cachedClient.key !== apiKey) {
+      this.cachedClient = {
+        key: apiKey,
+        client: new GoogleGenAI({ apiKey, vertexai: false }),
+      };
+    }
+    return this.cachedClient.client;
+  }
+
+  updateSettings(settings: ShotgunPluginSettings) {
+    this.settings = settings;
+    this.ollamaService.updateSettings(settings);
+    this.llamaCppService.updateSettings(settings);
+  }
+
+  getCurrentAbortSignal(): AbortSignal | undefined {
+    return this.currentAbortController?.signal;
+  }
+
+  abortCurrentRequest() {
+    if (this.currentAbortController) {
+      this.currentAbortController.abort();
+      this.currentAbortController = null;
+    }
+  }
+
+  doesModelDowngradeMinimal(modelId?: string): boolean {
+    const target = this.resolveModelId(modelId);
+    if (isOllamaModelId(target) || isLlamaCppModelId(target)) {
+      return false;
+    }
+    return NO_MINIMAL_PATTERNS.some((r) => r.test(target));
+  }
+
+  resolveThinkingLevel(modelId?: string): ThinkingLevel {
+    const lvl: ThinkingLevel = this.settings.thinkingLevel ?? "medium";
+    if (lvl === "minimal" && this.doesModelDowngradeMinimal(modelId)) {
+      return "low";
+    }
+    return lvl;
+  }
+
+  public resolveModelId(modelOverride?: string): string {
+    let targetModel = modelOverride || this.settings.model || "gemini-3.5-flash-lite";
+    if (targetModel === "custom") {
+      targetModel = (this.settings.customModel || "").trim() || "gemini-3.5-flash-lite";
+    }
+    return targetModel;
+  }
+
+  isSupportedModel(modelId: string, displayName: string = ""): boolean {
+    if (isOllamaModelId(modelId) || isLlamaCppModelId(modelId)) {
+      return true;
+    }
+    const combined = `${modelId} ${displayName}`.toLowerCase();
+
+    // Exclude non-text / specialized modalities (audio, image/video generation, embeddings, realtime, etc.)
+    const nonTextPatterns = [
+      "tts",
+      "image",
+      "imagen",
+      "veo",
+      "lyria",
+      "music",
+      "banana",
+      "transcribe",
+      "audio",
+      "realtime",
+      "live",
+      "embedding",
+      "embed",
+      "aqa",
+      "whisper",
+      "robotics",
+      "computer-use",
+    ];
+
+    return !nonTextPatterns.some((pattern) => combined.includes(pattern));
+  }
+
+  filterModels(models: ModelOption[]): ModelOption[] {
+    if (!models || !Array.isArray(models)) return this.getDefaultModels();
+    const filtered = models.filter((m) => this.isSupportedModel(m.id, m.displayName));
+    return this.mergeWithDefaults(filtered);
+  }
+
+  private mergeWithDefaults(models: ModelOption[]): ModelOption[] {
+    const map = new Map<string, ModelOption>();
+    for (const m of this.getDefaultModels()) {
+      map.set(m.id, m);
+    }
+    for (const m of models) {
+      if (!map.has(m.id)) {
+        map.set(m.id, m);
+      }
+    }
+    return Array.from(map.values());
+  }
+
+  getAvailableGeminiModels(): ModelOption[] {
+    const cached = this.settings.cachedModels || [];
+    return this.filterModels(cached);
+  }
+
+  getAvailableOllamaModels(): ModelOption[] {
+    if (!this.settings.ollamaEnabled) {
+      return [];
+    }
+    return this.settings.cachedOllamaModels || [];
+  }
+
+  getAvailableLlamaCppModels(): ModelOption[] {
+    if (!this.settings.llamaCppEnabled) {
+      return [];
+    }
+    return this.settings.cachedLlamaCppModels || [];
+  }
+
+  getAvailableModels(): ModelOption[] {
+    return [
+      ...this.getAvailableGeminiModels(),
+      ...this.getAvailableOllamaModels(),
+      ...this.getAvailableLlamaCppModels(),
+    ];
+  }
+
+  async fetchOllamaModels(throwOnError: boolean = false): Promise<ModelOption[]> {
+    return this.ollamaService.fetchModels(throwOnError);
+  }
+
+  async fetchLlamaCppModels(throwOnError: boolean = false): Promise<ModelOption[]> {
+    return this.llamaCppService.fetchModels(throwOnError);
+  }
+
+  async fetchAvailableModels(throwOnHttpError: boolean = false): Promise<ModelOption[]> {
+    const apiKey = this.resolveApiKey();
+    if (!apiKey) {
+      this.geminiReachable = null;
+      if (throwOnHttpError) {
+        throw new Error("No API key configured yet.");
+      }
+      return this.getDefaultModels();
+    }
+
+    try {
+      const pager = await this.ai().models.list({ config: { pageSize: 100 } });
+      const mapped: ModelOption[] = [];
+      for await (const m of pager) {
+        const name = m.name || "";
+        const displayName = m.displayName || name.replace(/^models\//, "");
+        const actions: string[] =
+          (m as any).supportedActions || (m as any).supportedGenerationMethods || [];
+        if (actions.length > 0 && !actions.includes("generateContent")) {
+          continue;
+        }
+        if (!this.isSupportedModel(name, displayName)) {
+          continue;
+        }
+        const id = name.replace(/^models\//, "");
+        if (id) {
+          mapped.push({ id, displayName });
+        }
+      }
+      this.geminiReachable = true;
+      return this.mergeWithDefaults(mapped);
+    } catch (err) {
+      this.geminiReachable = false;
+      if (throwOnHttpError) {
+        throw err;
+      }
+      console.warn("Failed to fetch models dynamically from Gemini SDK:", err);
+      return this.getDefaultModels();
+    }
+  }
+
+  getDefaultModels(): ModelOption[] {
+    return [
+      { id: "gemini-3.5-flash-lite", displayName: "Gemini 3.5 Flash-Lite (Recommended)" },
+      { id: "gemini-3.8-flash", displayName: "Gemini 3.8 Flash (Recommended for Tools)" },
+      { id: "gemini-4-argon", displayName: "Gemini 4 Argon (Most capable)" },
+      { id: "gemini-3.6-flash", displayName: "Gemini 3.6 Flash" },
+      { id: "gemini-3.1-flash-lite", displayName: "Gemini 3.1 Flash-Lite" },
+      { id: "gemini-3-flash-preview", displayName: "Gemini 3 Flash" },
+    ];
+  }
+
+  async runChat(
+    conv: Conversation,
+    assistant: ChatMessage,
+    cb: ChatCallbacks,
+    opts: { model: string; tools?: VaultTools; scopePaths?: string[] }
+  ): Promise<void> {
+    const model = this.resolveModelId(opts.model);
+    assistant.model = model;
+    assistant.usage = undefined;
+    assistant.steps = [];
+    if (!assistant.toolEvents) {
+      assistant.toolEvents = [];
+    }
+
+    if (isOllamaModelId(model) || isLlamaCppModelId(model)) {
+      const isLlamaCpp = isLlamaCppModelId(model);
+      if (isLlamaCpp && !this.settings.llamaCppEnabled) {
+        throw new Error("llama.cpp server is disabled in plugin settings.");
+      }
+      if (!isLlamaCpp && !this.settings.ollamaEnabled) {
+        throw new Error("Ollama is disabled in plugin settings.");
+      }
+      this.abortCurrentRequest();
+      this.currentAbortController = new AbortController();
+      const signal = this.currentAbortController.signal;
+      const basePrompt = await this.resolveBaseSystemPrompt(model);
+      try {
+        const svc = isLlamaCpp ? this.llamaCppService : this.ollamaService;
+        await svc.runChat(conv, assistant, cb, {
+          model,
+          tools: opts.tools,
+          buildSystemInstruction: (hasTools: boolean) =>
+            this.buildSystemInstruction(basePrompt, opts.scopePaths, hasTools),
+          signal,
+        });
+      } finally {
+        this.currentAbortController = null;
+      }
+      return;
+    }
+
+    const client = this.ai();
+    this.abortCurrentRequest();
+    this.currentAbortController = new AbortController();
+    const signal = this.currentAbortController.signal;
+
+    const thinkingLevel = this.resolveThinkingLevel(model);
+    const basePrompt = await this.resolveBaseSystemPrompt(model);
+    const localOnly = conv.localOnly ?? this.settings.localOnly ?? false;
+    const maxOutputTokens = this.settings.maxTokens ?? 32768;
+    const builtInTools: Array<Record<string, unknown>> =
+      this.settings.enableWebSearch !== false
+        ? [{ type: "google_search" }, { type: "url_context" }]
+        : [];
+    const allTools = [
+      ...(opts.tools ? opts.tools.declarations() : []),
+      ...builtInTools,
+    ];
+
+    const base: Record<string, unknown> = {
+      model,
+      stream: true,
+      store: !localOnly,
+      system_instruction: this.buildSystemInstruction(basePrompt, opts.scopePaths, Boolean(opts.tools)),
+      generation_config: {
+        thinking_level: thinkingLevel,
+        thinking_summaries: this.settings.includeReasoning !== false ? "auto" : "none",
+        max_output_tokens: maxOutputTokens,
+        ...(this.settings.overrideTemperature
+          ? { temperature: this.settings.temperature ?? 0.7 }
+          : {}),
+      },
+      ...(allTools.length > 0 ? { tools: allTools } : {}),
+    };
+
+    const lastUserMsg = this.findLastUserMessage(conv);
+    if (!lastUserMsg) {
+      throw new Error("No user message to send.");
+    }
+
+    const userStep = this.userInputStepFor(lastUserMsg);
+    const stateful = !localOnly;
+    const canChain = Boolean(
+      stateful && conv.interactionId && conv.interactionModel === model
+    );
+
+    let input: unknown = canChain ? [userStep] : this.buildHistory(conv, userStep);
+    let prevId: string | undefined = canChain ? conv.interactionId : undefined;
+    const maxSteps = Math.max(1, this.settings.maxToolSteps ?? 15);
+
+    try {
+      for (let step = 0; ; step++) {
+        if (signal.aborted) break;
+        cb.onStatus(step === 0 ? "Thinking…" : `Thinking (step ${step + 1})…`);
+
+        let res: StreamResult;
+        try {
+          const stream = await (client.interactions as any).create(
+            {
+              ...base,
+              input,
+              ...(prevId ? { previous_interaction_id: prevId } : {}),
+            },
+            { fetchOptions: { signal } }
+          );
+          res = await this.consumeStream(stream, cb, signal);
+        } catch (e: any) {
+          if (signal.aborted || isAbortError(e)) {
+            break;
+          }
+          if (prevId && isMissingInteractionError(e)) {
+            prevId = undefined;
+            conv.interactionId = undefined;
+            conv.interactionModel = undefined;
+            input = this.buildHistory(conv, userStep, assistant.steps);
+            step--;
+            continue;
+          }
+          throw e;
+        }
+
+        assistant.steps.push(...res.steps);
+        assistant.usage = mergeMessageUsage(assistant.usage, res.usage);
+        emitBuiltInToolEvents(res.steps, assistant, cb);
+        if (stateful && res.id) {
+          conv.interactionId = res.id;
+          conv.interactionModel = model;
+        }
+
+        if (signal.aborted) {
+          break;
+        }
+
+        if (res.status === "failed") {
+          throw new Error("Gemini interaction failed before completing.");
+        }
+
+        if (res.calls.length === 0 || !opts.tools) {
+          emitMissingUrlCitations(res.steps, cb);
+          this.emitTerminalNoticeIfNeeded(res, assistant.steps, maxOutputTokens, cb);
+          break;
+        }
+
+        if (step + 1 >= maxSteps) {
+          const stopped = res.calls.map((c) =>
+            fnResultStep(
+              c,
+              "Step limit reached. Do not call more tools; summarise what was done and what remains."
+            )
+          );
+          assistant.steps.push(...stopped);
+          input = stateful ? stopped : this.buildHistory(conv, userStep, assistant.steps);
+          prevId = stateful ? res.id : undefined;
+          cb.onStatus("Step limit reached — summarizing…");
+          const finalStream = await (client.interactions as any).create(
+            {
+              ...base,
+              tools: undefined,
+              input,
+              ...(prevId ? { previous_interaction_id: prevId } : {}),
+            },
+            { fetchOptions: { signal } }
+          );
+          const finalRes = await this.consumeStream(finalStream, cb, signal);
+          assistant.steps.push(...finalRes.steps);
+          assistant.usage = mergeMessageUsage(assistant.usage, finalRes.usage);
+          emitBuiltInToolEvents(finalRes.steps, assistant, cb);
+          if (stateful && finalRes.id) {
+            conv.interactionId = finalRes.id;
+            conv.interactionModel = model;
+          }
+          if (!signal.aborted) {
+            if (finalRes.status === "failed") {
+              throw new Error("Gemini interaction failed while summarizing after step limit.");
+            }
+            emitMissingUrlCitations(finalRes.steps, cb);
+            this.emitTerminalNoticeIfNeeded(finalRes, assistant.steps, maxOutputTokens, cb);
+          }
+          break;
+        }
+
+        const results: StoredStep[] = [];
+        for (const call of res.calls) {
+          if (signal.aborted) break;
+          if (call.arguments && (call.arguments as any).__parseError) {
+            const truncationHint =
+              res.status === "incomplete"
+                ? ` Output hit max_output_tokens (${maxOutputTokens}); split large edits into smaller calls.`
+                : "";
+            const errText = `Error: Invalid JSON arguments for ${call.name}: ${(call.arguments as any).__parseError}.${truncationHint}`;
+            const errEvent: ToolEvent = {
+              callId: call.id,
+              name: call.name,
+              args: {},
+              status: "error",
+              summary:
+                res.status === "incomplete"
+                  ? `Truncated tool arguments for ${call.name} (hit ${maxOutputTokens} output tokens)`
+                  : `Invalid tool arguments for ${call.name}`,
+            };
+            assistant.toolEvents.push(errEvent);
+            cb.onToolEvent(errEvent);
+            results.push(fnResultStep(call, errText));
+            continue;
+          }
+          const r = await opts.tools.execute(call);
+          assistant.toolEvents.push(r.event);
+          cb.onToolEvent(r.event);
+          results.push(fnResultStep(call, r.text));
+        }
+
+        if (signal.aborted) break;
+        assistant.steps.push(...results);
+
+        if (stateful && res.id) {
+          input = results;
+          prevId = res.id;
+        } else {
+          input = this.buildHistory(conv, userStep, assistant.steps);
+          prevId = undefined;
+        }
+      }
+    } finally {
+      this.currentAbortController = null;
+    }
+  }
+
+  private async consumeStream(
+    stream: AsyncIterable<any>,
+    cb: ChatCallbacks,
+    signal: AbortSignal
+  ): Promise<StreamResult> {
+    let id: string | undefined;
+    let status: string | undefined;
+    const stepsByIndex = new Map<number, StoredStep>();
+    const rawArgsByIndex = new Map<number, string>();
+    let completedSteps: StoredStep[] | undefined;
+    let emittedTextLen = 0;
+    let emittedThinkingLen = 0;
+    let latestUsage: MessageUsage | undefined;
+    let stepUsageSum: MessageUsage | undefined;
+
+    try {
+      for await (const event of stream) {
+        if (signal.aborted) break;
+        if (!event || typeof event !== "object") continue;
+
+        const eventType = event.event_type;
+        if (eventType === "interaction.created") {
+          if (event.interaction?.id) {
+            id = event.interaction.id;
+          }
+          if (event.interaction?.usage) {
+            latestUsage = normalizeApiUsage(event.interaction.usage) || latestUsage;
+          }
+        } else if (eventType === "interaction.status_update") {
+          if (event.interaction_id) {
+            id = event.interaction_id;
+          }
+          if (event.status) {
+            status = event.status;
+          }
+          if (event.usage) {
+            latestUsage = normalizeApiUsage(event.usage) || latestUsage;
+          }
+        } else if (eventType === "step.start") {
+          const idx = typeof event.index === "number" ? event.index : stepsByIndex.size;
+          const initial: StoredStep = event.step
+            ? JSON.parse(JSON.stringify(event.step))
+            : { type: "model_output", content: [] };
+
+          if (initial.type === "model_output" && Array.isArray(initial.content)) {
+            for (const c of initial.content as any[]) {
+              if (c?.type === "text" && typeof c.text === "string" && c.text.length > 0) {
+                emittedTextLen += c.text.length;
+                cb.onContent(c.text);
+              }
+            }
+          } else if (initial.type === "thought" && Array.isArray(initial.summary)) {
+            for (const s of initial.summary as any[]) {
+              const t = typeof s === "string" ? s : s?.text ?? "";
+              if (t) {
+                emittedThinkingLen += t.length;
+                cb.onThinking(t);
+              }
+            }
+          } else if (initial.type === "google_search_call") {
+            cb.onStatus("Searching Google…");
+          } else if (initial.type === "url_context_call") {
+            cb.onStatus("Reading URL…");
+          }
+          stepsByIndex.set(idx, initial);
+        } else if (eventType === "step.delta") {
+          const idx = typeof event.index === "number" ? event.index : 0;
+          const delta = event.delta;
+          if (!delta || typeof delta !== "object") continue;
+
+          let step = stepsByIndex.get(idx);
+          if (delta.type === "text") {
+            if (!step) {
+              step = { type: "model_output", content: [] };
+              stepsByIndex.set(idx, step);
+            }
+            const chunk = typeof delta.text === "string" ? delta.text : "";
+            if (chunk) {
+              appendTextToModelOutput(step, chunk);
+              emittedTextLen += chunk.length;
+              cb.onContent(chunk);
+            }
+          } else if (delta.type === "thought_summary") {
+            if (!step) {
+              step = { type: "thought", summary: [] };
+              stepsByIndex.set(idx, step);
+            }
+            const chunk = extractThoughtDeltaText(delta);
+            if (chunk) {
+              appendSummaryToThought(step, chunk);
+              emittedThinkingLen += chunk.length;
+              cb.onThinking(chunk);
+            }
+          } else if (delta.type === "thought_signature") {
+            if (!step) {
+              step = { type: "thought" };
+              stepsByIndex.set(idx, step);
+            }
+            if (typeof delta.signature === "string" && delta.signature) {
+              step.signature = delta.signature;
+            }
+          } else if (delta.type === "arguments_delta") {
+            if (!step) {
+              step = { type: "function_call", id: "", name: "", arguments: {} };
+              stepsByIndex.set(idx, step);
+            }
+            const part = typeof delta.arguments === "string" ? delta.arguments : "";
+            rawArgsByIndex.set(idx, (rawArgsByIndex.get(idx) ?? "") + part);
+          } else if (
+            delta.type === "google_search_call" ||
+            delta.type === "google_search_result" ||
+            delta.type === "url_context_call" ||
+            delta.type === "url_context_result"
+          ) {
+            if (!step) {
+              step = { type: delta.type };
+              stepsByIndex.set(idx, step);
+            }
+            if (delta.type === "google_search_call") {
+              cb.onStatus("Searching Google…");
+            } else if (delta.type === "url_context_call") {
+              cb.onStatus("Reading URL…");
+            }
+            if (delta.arguments && typeof delta.arguments === "object") {
+              step.arguments = delta.arguments;
+            }
+            if (delta.result !== undefined) {
+              step.result = delta.result;
+            }
+            if (typeof delta.is_error === "boolean") {
+              step.is_error = delta.is_error;
+            }
+            if (typeof delta.signature === "string" && delta.signature) {
+              step.signature = delta.signature;
+            }
+          }
+        } else if (eventType === "step.stop") {
+          const idx = typeof event.index === "number" ? event.index : 0;
+          const step = stepsByIndex.get(idx);
+          if (step && step.type === "function_call" && rawArgsByIndex.has(idx)) {
+            const raw = rawArgsByIndex.get(idx) || "";
+            if (raw.trim()) {
+              step.arguments = parseToolArguments(raw);
+            }
+            rawArgsByIndex.delete(idx);
+          }
+          if (event.usage) {
+            latestUsage = normalizeApiUsage(event.usage) || latestUsage;
+          } else if (event.step_usage) {
+            stepUsageSum = mergeMessageUsage(stepUsageSum, normalizeApiUsage(event.step_usage));
+          }
+        } else if (event.interaction && typeof event.interaction === "object") {
+          if (event.interaction.id) {
+            id = event.interaction.id;
+          }
+          if (event.interaction.status) {
+            status = event.interaction.status;
+          }
+          if (Array.isArray(event.interaction.steps) && event.interaction.steps.length > 0) {
+            completedSteps = event.interaction.steps;
+          }
+          if (event.interaction.usage) {
+            latestUsage = normalizeApiUsage(event.interaction.usage) || latestUsage;
+          }
+        } else if (eventType === "error") {
+          const msg = event.error?.message || "Interactions stream error";
+          throw new Error(msg);
+        }
+      }
+    } catch (e: any) {
+      if (!signal.aborted && !isAbortError(e)) {
+        throw e;
+      }
+    }
+
+    for (const [idx, raw] of rawArgsByIndex.entries()) {
+      const step = stepsByIndex.get(idx);
+      if (step && step.type === "function_call" && raw.trim()) {
+        step.arguments = parseToolArguments(raw);
+      }
+    }
+
+    const orderedReconstructed = [...stepsByIndex.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, s]) => s);
+
+    const finalSteps =
+      completedSteps && completedSteps.length > 0 ? completedSteps : orderedReconstructed;
+
+    // Emit any text or thought summary present only in completedSteps
+    if (completedSteps && completedSteps.length > 0) {
+      const fullText = collectStepsText(completedSteps);
+      if (fullText.length > emittedTextLen) {
+        cb.onContent(fullText.slice(emittedTextLen));
+      }
+      const fullThinking = collectStepsThinking(completedSteps);
+      if (fullThinking.length > emittedThinkingLen) {
+        cb.onThinking(fullThinking.slice(emittedThinkingLen));
+      }
+    }
+
+    const calls: Array<{ id: string; name: string; arguments: Record<string, any> }> = [];
+    for (const s of finalSteps) {
+      if (s && s.type === "function_call") {
+        calls.push({
+          id: String(s.id || ""),
+          name: String(s.name || ""),
+          arguments: (s.arguments as Record<string, any>) ?? {},
+        });
+      }
+    }
+
+    return {
+      id,
+      status,
+      steps: finalSteps,
+      calls,
+      usage: latestUsage ?? stepUsageSum,
+    };
+  }
+
+  private emitTerminalNoticeIfNeeded(
+    res: StreamResult,
+    allSteps: StoredStep[],
+    maxOutputTokens: number,
+    cb: ChatCallbacks
+  ) {
+    if (res.status === "incomplete") {
+      cb.onContent(
+        `\n\n> ⚠️ **Response truncated:** The model reached the output token limit (${maxOutputTokens}). Increase **Max output tokens** in settings or split the task into smaller batches.`
+      );
+      return;
+    }
+
+    if (collectStepsText(allSteps).trim().length === 0) {
+      const statusDetail = res.status ? ` (status: ${res.status})` : "";
+      cb.onContent(
+        `> ⚠️ **No text response returned**${statusDetail}. Try increasing **Max output tokens** in settings or asking Shotgun to proceed in smaller steps.`
+      );
+    }
+  }
+
+  private buildHistory(
+    conv: Conversation,
+    currentUserStep: StoredStep,
+    currentSteps: StoredStep[] = []
+  ): StoredStep[] {
+    const out: StoredStep[] = [];
+    const prior = conv.messages.slice(0, -2);
+    for (const m of prior) {
+      if (m.role === "user") {
+        out.push(this.userInputStepFor(m));
+      } else if (m.role === "assistant") {
+        // Avoid sending local model steps (unsigned function_call) to Gemini 3.x Interactions API
+        const fromLocal = isOllamaModelId(m.model) || isLlamaCppModelId(m.model);
+        if (!fromLocal && m.steps && m.steps.length > 0) {
+          out.push(...m.steps);
+        } else if (m.content) {
+          out.push(modelOutputStep(m.content));
+        }
+      }
+    }
+    out.push(currentUserStep, ...currentSteps);
+    return out;
+  }
+
+  private userInputStepFor(m: ChatMessage): StoredStep {
+    return {
+      type: "user_input",
+      content: [{ type: "text", text: formatUserMessageText(m) }],
+    };
+  }
+
+  private findLastUserMessage(conv: Conversation): ChatMessage | undefined {
+    for (let i = conv.messages.length - 1; i >= 0; i--) {
+      if (conv.messages[i].role === "user") {
+        return conv.messages[i];
+      }
+    }
+    return undefined;
+  }
+
+  private async readPromptFile(rawFile: string): Promise<string | null> {
+    if (this.app) {
+      const cleaned = normalizePath(rawFile.replace(/^\/+/, ""));
+      const candidate =
+        this.app.vault.getAbstractFileByPath(cleaned) ??
+        (!cleaned.endsWith(".md") ? this.app.vault.getAbstractFileByPath(`${cleaned}.md`) : null);
+      if (candidate instanceof TFile) {
+        try {
+          const text = (await this.app.vault.cachedRead(candidate)).trim();
+          if (text) return text;
+        } catch (err) {
+          console.warn("Failed to read vault system prompt file:", err);
+        }
+      }
+    }
+
+    try {
+      const resolvedPath = rawFile.startsWith("~/")
+        ? path.join(os.homedir(), rawFile.slice(2))
+        : rawFile;
+      if (fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).isFile()) {
+        const text = fs.readFileSync(resolvedPath, "utf8").trim();
+        if (text) return text;
+      }
+    } catch (err) {
+      console.warn("Failed to read local system prompt file:", err);
+    }
+
+    new Notice(`System prompt file "${rawFile}" not found; falling back to inline System Prompt.`);
+    return null;
+  }
+
+  private async resolvePromptConfig(cfg?: {
+    systemPrompt?: string;
+    systemPromptFile?: string;
+  }): Promise<string | null> {
+    if (!cfg) return null;
+    const filePath = (cfg.systemPromptFile || "").trim();
+    if (filePath) {
+      const fromFile = await this.readPromptFile(filePath);
+      if (fromFile !== null) return fromFile;
+    }
+    const inline = (cfg.systemPrompt || "").trim();
+    return inline || null;
+  }
+
+  private async resolveBaseSystemPrompt(modelId?: string): Promise<string> {
+    const targetModel = modelId ? this.resolveModelId(modelId) : "";
+    const modelMap = this.settings.modelSystemPrompts;
+    if (targetModel && modelMap) {
+      const entry =
+        modelMap[targetModel] ??
+        (isOllamaModelId(targetModel)
+          ? modelMap[stripOllamaPrefix(targetModel)]
+          : isLlamaCppModelId(targetModel)
+          ? modelMap[stripLlamaCppPrefix(targetModel)]
+          : undefined);
+      const fromModel = await this.resolvePromptConfig(entry);
+      if (fromModel !== null) return fromModel;
+    }
+
+    const provider = isOllamaModelId(targetModel)
+      ? "ollama"
+      : isLlamaCppModelId(targetModel)
+      ? "llamacpp"
+      : "gemini";
+    const fromProvider = await this.resolvePromptConfig(
+      this.settings.providerSystemPrompts?.[provider]
+    );
+    if (fromProvider !== null) return fromProvider;
+
+    const inlinePrompt = (this.settings.systemPrompt || "").trim();
+    const rawFile = (this.settings.systemPromptFile || "").trim();
+    if (!rawFile) {
+      return inlinePrompt;
+    }
+
+    const fromDefaultFile = await this.readPromptFile(rawFile);
+    return fromDefaultFile ?? inlinePrompt;
+  }
+
+  private buildSystemInstruction(basePrompt: string, scopePaths?: string[], hasTools?: boolean): string {
+    if (!hasTools) {
+      return basePrompt;
+    }
+
+    if (!scopePaths || scopePaths.length === 0) {
+      return `${basePrompt}
+
+## Vault access
+- You do not have read or edit access to existing vault notes when scope is None.
+- You can automatically create new notes under \`Shotgun/Artifacts\` using \`create_note\` (no approval needed; all created notes are placed under \`Shotgun/Artifacts\`).
+- Use [[wikilinks]] when referring to notes in replies.`;
+    }
+
+    const listed = scopePaths.slice(0, 200).map((p) => `- ${p}`).join("\n");
+    const extraCount =
+      scopePaths.length > 200
+        ? `\n… (+${scopePaths.length - 200} more — use list_scope_notes or search_notes)`
+        : "";
+
+    return `${basePrompt}
+
+## Vault access
+You can read and edit ONLY these notes (vault-relative paths):
+${listed}${extraCount}
+
+Rules:
+- Read a note before editing it. Make the smallest edit that does the job.
+- edit_note.old_text must be copied exactly from read_note output (without line-number prefixes) and appear exactly once.
+- Every edit or append to an existing note needs user approval. If one is rejected, don't retry the same edit; ask what to change.
+- You can create new notes using \`create_note\` (created automatically with no confirmation; all created notes are always placed under \`Shotgun/Artifacts\`), but you cannot delete, rename, or move notes. If asked to delete, rename, or move notes, say so.
+- Use [[wikilinks]] when referring to notes in replies.
+- Be economical with tool calls: read whole notes in a single read_note call (omit start_line/end_line unless a note exceeds the 40k char limit), batch independent reads in parallel, and don't re-read a note you already have unless it was just edited.`;
+  }
+
+  async generateTitle(userMessage: string, modelOverride?: string): Promise<string> {
+    if (!userMessage.trim()) return "";
+    const resolvedModel = this.resolveModelId(modelOverride);
+    if (isOllamaModelId(resolvedModel)) {
+      if (!this.settings.ollamaEnabled) return "";
+      return this.ollamaService.generateTitle(userMessage, resolvedModel);
+    }
+    if (isLlamaCppModelId(resolvedModel)) {
+      if (!this.settings.llamaCppEnabled) return "";
+      return this.llamaCppService.generateTitle(userMessage, resolvedModel);
+    }
+    if (!this.resolveApiKey()) return "";
+
+    try {
+      const resp = await (this.ai().interactions as any).create({
+        model: "gemini-3.5-flash-lite",
+        stream: false,
+        store: false,
+        input: `Summarize the following user inquiry into a short, concise thread title of 3 to 6 words. Do not use quotes, punctuation, or preamble. Return ONLY the title:\n\n${userMessage.slice(0, 500)}`,
+        generation_config: {
+          thinking_level: "minimal",
+          thinking_summaries: "none",
+          max_output_tokens: 25,
+        },
+      });
+
+      const rawText =
+        typeof resp?.output_text === "string"
+          ? resp.output_text
+          : collectStepsText(Array.isArray(resp?.steps) ? resp.steps : []);
+      const clean = rawText
+        .trim()
+        .replace(/^["']|["']$/g, "")
+        .replace(/\n/g, " ");
+      return clean.length > 50 ? clean.slice(0, 50) : clean;
+    } catch (_) {
+      return "";
+    }
+  }
+}
+
+function appendTextToModelOutput(step: StoredStep, chunk: string) {
+  if (!Array.isArray(step.content)) {
+    step.content = [];
+  }
+  const contentArr = step.content as Array<Record<string, unknown>>;
+  const last = contentArr[contentArr.length - 1];
+  if (last && last.type === "text" && typeof last.text === "string") {
+    last.text += chunk;
+  } else {
+    contentArr.push({ type: "text", text: chunk });
+  }
+}
+
+function appendSummaryToThought(step: StoredStep, chunk: string) {
+  if (!Array.isArray(step.summary)) {
+    step.summary = [];
+  }
+  const summaryArr = step.summary as Array<Record<string, unknown>>;
+  const last = summaryArr[summaryArr.length - 1];
+  if (last && last.type === "text" && typeof last.text === "string") {
+    last.text += chunk;
+  } else {
+    summaryArr.push({ type: "text", text: chunk });
+  }
+}
+
+function extractThoughtDeltaText(delta: any): string {
+  if (typeof delta.content === "string") return delta.content;
+  if (delta.content && typeof delta.content.text === "string") return delta.content.text;
+  if (typeof delta.text === "string") return delta.text;
+  if (typeof delta.summary === "string") return delta.summary;
+  return "";
+}
+
+function isMissingInteractionError(e: any): boolean {
+  const status = e?.status ?? e?.statusCode ?? e?.httpStatus;
+  if (status === 404) return true;
+  const msg = String(e?.message || "").toLowerCase();
+  return msg.includes("404") || msg.includes("not found") || msg.includes("interaction");
+}
+
+function emitBuiltInToolEvents(
+  steps: StoredStep[],
+  assistant: ChatMessage,
+  cb: ChatCallbacks
+) {
+  if (!assistant.toolEvents) {
+    assistant.toolEvents = [];
+  }
+
+  const resultsByCallId = new Map<string, StoredStep>();
+  for (const s of steps) {
+    if (
+      (s?.type === "google_search_result" || s?.type === "url_context_result") &&
+      typeof s.call_id === "string" &&
+      s.call_id
+    ) {
+      resultsByCallId.set(s.call_id, s);
+    }
+  }
+
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i];
+    if (!s) continue;
+
+    if (s.type === "google_search_call") {
+      const callId = typeof s.id === "string" && s.id ? s.id : `google_search_${i}`;
+      const args = (s.arguments as Record<string, unknown>) ?? {};
+      const queries = Array.isArray(args.queries)
+        ? args.queries.filter((q): q is string => typeof q === "string" && q.trim().length > 0)
+        : [];
+      const resultStep = resultsByCallId.get(callId);
+      const isError = Boolean(resultStep?.is_error);
+      const ev: ToolEvent = {
+        callId,
+        name: "google_search",
+        args,
+        status: isError ? "error" : "ok",
+        summary:
+          queries.length > 0
+            ? `Searched Google: ${queries.map((q) => `"${q}"`).join(", ")}`
+            : "Searched Google",
+      };
+      assistant.toolEvents.push(ev);
+      cb.onToolEvent(ev);
+    } else if (s.type === "url_context_call") {
+      const callId = typeof s.id === "string" && s.id ? s.id : `url_context_${i}`;
+      const args = (s.arguments as Record<string, unknown>) ?? {};
+      const resultStep = resultsByCallId.get(callId);
+      const resultItems = Array.isArray(resultStep?.result) ? (resultStep.result as any[]) : [];
+      const argUrls = Array.isArray(args.urls)
+        ? args.urls.filter((u): u is string => typeof u === "string" && u.trim().length > 0)
+        : [];
+      const urls =
+        argUrls.length > 0
+          ? argUrls
+          : resultItems
+              .map((r) => (typeof r?.url === "string" ? r.url : ""))
+              .filter(Boolean);
+      const failedItems = resultItems.filter(
+        (r) => r?.status && r.status !== "success"
+      );
+      const isError = Boolean(resultStep?.is_error) || (resultItems.length > 0 && failedItems.length === resultItems.length);
+      const suffix =
+        failedItems.length > 0
+          ? ` (${failedItems.map((r) => r.status).join(", ")})`
+          : "";
+      const ev: ToolEvent = {
+        callId,
+        name: "url_context",
+        args,
+        status: isError ? "error" : "ok",
+        summary:
+          urls.length > 0
+            ? `Read URL${urls.length === 1 ? "" : "s"}: ${urls.join(", ")}${suffix}`
+            : `Read URL context${suffix}`,
+      };
+      assistant.toolEvents.push(ev);
+      cb.onToolEvent(ev);
+    }
+  }
+}
+
+function emitMissingUrlCitations(steps: StoredStep[], cb: ChatCallbacks) {
+  const fullText = collectStepsText(steps);
+  const seen = new Set<string>();
+  const citations: Array<{ title: string; url: string }> = [];
+
+  for (const s of steps) {
+    if (s?.type !== "model_output" || !Array.isArray(s.content)) continue;
+    for (const part of s.content as any[]) {
+      if (part?.type !== "text" || !Array.isArray(part.annotations)) continue;
+      for (const ann of part.annotations as any[]) {
+        if (ann?.type !== "url_citation" || typeof ann.url !== "string" || !ann.url) {
+          continue;
+        }
+        if (seen.has(ann.url) || fullText.includes(ann.url)) {
+          continue;
+        }
+        seen.add(ann.url);
+        const title =
+          typeof ann.title === "string" && ann.title.trim() ? ann.title.trim() : ann.url;
+        citations.push({ title, url: ann.url });
+      }
+    }
+  }
+
+  if (citations.length > 0) {
+    const lines = citations.map((c) => `- [${c.title}](${c.url})`);
+    cb.onContent(`\n\n---\n**Sources**\n${lines.join("\n")}`);
+  }
+}
+
+function normalizeApiUsage(raw: any): MessageUsage | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const inputTokens = Number(raw.total_input_tokens ?? 0) || 0;
+  const cachedTokens = Number(raw.total_cached_tokens ?? 0) || 0;
+  const outputTokens = Number(raw.total_output_tokens ?? 0) || 0;
+  const thoughtTokens = Number(raw.total_thought_tokens ?? 0) || 0;
+  const toolUseTokens = Number(raw.total_tool_use_tokens ?? 0) || 0;
+  const totalTokens =
+    Number(raw.total_tokens ?? 0) ||
+    inputTokens + outputTokens + thoughtTokens + toolUseTokens;
+
+  if (
+    totalTokens === 0 &&
+    inputTokens === 0 &&
+    outputTokens === 0 &&
+    thoughtTokens === 0
+  ) {
+    return undefined;
+  }
+
+  return {
+    inputTokens,
+    ...(cachedTokens > 0 ? { cachedTokens } : {}),
+    outputTokens,
+    ...(thoughtTokens > 0 ? { thoughtTokens } : {}),
+    ...(toolUseTokens > 0 ? { toolUseTokens } : {}),
+    totalTokens,
+    estimated: false,
+  };
+}

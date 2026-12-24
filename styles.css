@@ -1,0 +1,2053 @@
+/* ==========================================================================
+   Shotgun for Obsidian - Clean Modern Styles
+   ========================================================================== */
+
+/* Root View */
+.shotgun-view-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+}
+
+/* Header */
+.shotgun-chat-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background-color: var(--background-secondary);
+  gap: 6px;
+  min-width: 0;
+}
+
+.shotgun-header-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.shotgun-model-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  background-color: var(--background-modifier-form-field);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  height: 28px;
+  max-width: 195px;
+  min-width: 90px;
+  flex: 1;
+  box-sizing: border-box;
+  overflow: visible;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.shotgun-model-picker:hover,
+.shotgun-model-picker:focus-within {
+  border-color: var(--interactive-accent);
+  background-color: var(--background-modifier-form-field);
+}
+
+.shotgun-model-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  padding: 0 6px;
+  margin: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  background-color: transparent;
+  color: var(--text-normal);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none;
+  min-width: 0;
+}
+
+.shotgun-model-trigger:hover,
+.shotgun-model-trigger:focus,
+.shotgun-model-trigger:focus-visible,
+.shotgun-model-trigger:active {
+  background: transparent;
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+
+.shotgun-model-icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--interactive-accent);
+}
+
+.shotgun-model-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.shotgun-model-label {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+
+.shotgun-model-chevron {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.shotgun-model-chevron svg {
+  width: 12px;
+  height: 12px;
+}
+
+.shotgun-model-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 1000;
+  min-width: 220px;
+  max-width: 300px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 4px;
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-s);
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shotgun-model-menu.is-open {
+  display: flex;
+}
+
+.shotgun-model-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  margin: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  background-color: transparent;
+  color: var(--text-normal);
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+  height: auto;
+  min-height: 26px;
+}
+
+.shotgun-model-menu-item:hover:not(:disabled) {
+  background-color: var(--background-modifier-hover);
+}
+
+.shotgun-model-menu-item.is-selected {
+  background-color: var(--background-modifier-active-hover, var(--background-modifier-hover));
+  font-weight: 600;
+}
+
+.shotgun-model-menu-item.is-disabled,
+.shotgun-model-menu-item:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.shotgun-model-menu-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shotgun-model-menu-badge {
+  font-size: 0.68rem;
+  color: #ef4444;
+  flex-shrink: 0;
+}
+
+.shotgun-model-menu-badge.is-stopped {
+  color: var(--text-muted);
+}
+
+.shotgun-model-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.shotgun-model-menu-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.shotgun-model-menu-divider {
+  height: 1px;
+  margin: 3px 4px;
+  background-color: var(--background-modifier-border);
+}
+
+.shotgun-model-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+  background-color: var(--text-muted);
+}
+
+.shotgun-model-status-dot.is-reachable {
+  background-color: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.2);
+}
+
+.shotgun-model-status-dot.is-unreachable {
+  background-color: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
+}
+
+.shotgun-model-status-dot.is-unknown {
+  background-color: var(--text-muted);
+}
+
+.shotgun-ollama-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.shotgun-ollama-keepalive {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.shotgun-ollama-keepalive.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.shotgun-ollama-keepalive input[type="checkbox"] {
+  margin: 0;
+  cursor: pointer;
+}
+
+.shotgun-ollama-keepalive.is-disabled input[type="checkbox"] {
+  cursor: not-allowed;
+}
+
+.shotgun-ollama-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-modifier-form-field);
+  color: var(--text-normal);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.shotgun-ollama-btn:hover:not(:disabled) {
+  border-color: var(--interactive-accent);
+  background-color: var(--background-modifier-hover);
+}
+
+.shotgun-ollama-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.shotgun-ollama-btn.is-start .shotgun-ollama-btn-icon {
+  color: #22c55e;
+}
+
+.shotgun-ollama-btn.is-stop .shotgun-ollama-btn-icon {
+  color: #ef4444;
+}
+
+.shotgun-ollama-btn-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.shotgun-ollama-btn-icon svg {
+  width: 11px;
+  height: 11px;
+}
+
+.shotgun-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 6px;
+  flex-shrink: 0;
+}
+
+.shotgun-icon-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.shotgun-icon-btn:hover {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+/* Messages Container */
+.shotgun-messages-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Empty State */
+.shotgun-chat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--text-muted);
+}
+
+.shotgun-empty-icon {
+  margin-bottom: 12px;
+  color: var(--interactive-accent);
+  opacity: 0.8;
+}
+
+.shotgun-chat-empty h3 {
+  margin: 0 0 8px 0;
+  font-size: 1.1rem;
+  color: var(--text-normal);
+}
+
+.shotgun-chat-empty p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  max-width: 260px;
+}
+
+.shotgun-onboarding-btn {
+  margin-top: 10px;
+}
+
+.shotgun-scope-tag {
+  font-size: 0.75rem;
+  color: var(--interactive-accent);
+  margin-bottom: 6px;
+  background-color: var(--background-modifier-hover);
+  padding: 2px 8px;
+  border-radius: 10px;
+  display: inline-block;
+}
+
+/* Message Bubble */
+.shotgun-message {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  line-height: 1.5;
+  font-size: 0.9rem;
+  transition: background-color 0.15s ease;
+}
+
+.shotgun-msg-user {
+  background-color: var(--background-primary-alt);
+  border: 1px solid var(--background-modifier-border);
+  align-self: flex-end;
+  max-width: 90%;
+}
+
+.shotgun-msg-assistant {
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border-hover);
+  align-self: flex-start;
+  width: 100%;
+}
+
+.shotgun-msg-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.shotgun-msg-sender {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.shotgun-model-tag {
+  background-color: var(--background-modifier-hover);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+}
+
+.shotgun-msg-time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quoted Context Inside Message */
+.shotgun-msg-quotes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.shotgun-quote-card {
+  background-color: var(--background-primary);
+  border-left: 3px solid var(--interactive-accent);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
+.shotgun-quote-card-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--interactive-accent);
+  margin-bottom: 4px;
+}
+
+.shotgun-quote-card-body {
+  color: var(--text-muted);
+  font-style: italic;
+  max-height: 90px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Thinking Section */
+.shotgun-msg-thinking {
+  margin: 6px 0;
+  background-color: var(--background-primary-alt);
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.shotgun-thinking-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-accent);
+  cursor: pointer;
+  user-select: none;
+}
+
+.shotgun-thinking-header:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.shotgun-thinking-chevron,
+.shotgun-thinking-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.shotgun-thinking-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
+.shotgun-thinking-body {
+  padding: 8px 10px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  max-height: 360px;
+  overflow-y: auto;
+  border-top: 1px dashed var(--background-modifier-border);
+}
+
+.shotgun-thinking-body.is-collapsed {
+  display: none;
+}
+
+/* Sequential 3-Dot Loading Animation */
+.shotgun-loading-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 2px 2px 2px;
+  min-height: 18px;
+}
+
+.shotgun-loading-status {
+  margin-left: 6px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.shotgun-loading-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--interactive-accent);
+  opacity: 0.4;
+  animation: shotgun-dot-hop 1.2s infinite ease-in-out;
+}
+
+.shotgun-loading-dot:nth-child(1) {
+  animation-delay: 0s;
+}
+
+.shotgun-loading-dot:nth-child(2) {
+  animation-delay: 0.4s;
+}
+
+.shotgun-loading-dot:nth-child(3) {
+  animation-delay: 0.8s;
+}
+
+@keyframes shotgun-dot-hop {
+  0%, 34%, 100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  17% {
+    transform: translateY(-5px);
+    opacity: 1;
+  }
+}
+
+/* Text Selection & Markdown Content */
+.shotgun-msg-content,
+.shotgun-msg-content *,
+.shotgun-thinking-body,
+.shotgun-quote-card-body,
+.shotgun-diff-view,
+.shotgun-diff-view *,
+.shotgun-approval-full {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.shotgun-msg-content {
+  color: var(--text-normal);
+  word-break: break-word;
+  cursor: text;
+}
+
+.shotgun-msg-content p {
+  margin: 0.4em 0;
+}
+
+.shotgun-msg-content pre {
+  margin: 0.5em 0;
+  border-radius: 6px;
+  overflow-x: auto;
+  cursor: text;
+}
+
+.shotgun-msg-content pre code {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.shotgun-msg-content .copy-code-button {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+.shotgun-msg-content a,
+.shotgun-msg-content a.internal-link,
+.shotgun-quote-card-header a.internal-link {
+  cursor: pointer;
+}
+
+/* Message Actions */
+.shotgun-msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  opacity: 0.6;
+  transition: opacity 0.15s ease;
+}
+
+.shotgun-message:hover .shotgun-msg-actions {
+  opacity: 1;
+}
+
+.shotgun-action-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shotgun-action-btn:hover {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+/* Message Token & Cost Subtext */
+.shotgun-msg-usage {
+  margin-top: 4px;
+  font-size: 0.68rem;
+  line-height: 1.25;
+  color: color-mix(in srgb, var(--text-accent) 72%, var(--text-muted));
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: default;
+}
+
+/* Quotes Dock (Active Quoted Snippets) */
+.shotgun-quotes-dock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  background-color: var(--background-secondary);
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.shotgun-quote-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background-color: var(--background-primary);
+  border: 1px solid var(--interactive-accent);
+  border-radius: 16px;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  max-width: 100%;
+}
+
+.shotgun-quote-icon {
+  color: var(--interactive-accent);
+  display: flex;
+  align-items: center;
+}
+
+.shotgun-quote-label {
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.shotgun-quote-preview {
+  color: var(--text-muted);
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 120px;
+}
+
+.shotgun-quote-remove {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 2px;
+  margin-left: 2px;
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.shotgun-quote-remove:hover {
+  color: var(--text-error);
+}
+
+/* Input Area */
+.shotgun-input-area {
+  padding: 8px 12px 12px 12px;
+  background-color: var(--background-secondary);
+  border-top: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shotgun-chat-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  overflow: hidden;
+}
+
+.shotgun-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+
+.shotgun-textarea-wrapper {
+  position: relative;
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: 70px;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 5px 8px;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.shotgun-textarea-wrapper:focus-within {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.shotgun-textarea {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  background: transparent;
+  border: none;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: 0.88rem;
+  min-height: 58px;
+  max-height: 50vh;
+  overflow-y: auto;
+  outline: none;
+  line-height: 1.45;
+  padding: 4px 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.shotgun-textarea:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.shotgun-mention-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: rgba(var(--interactive-accent-rgb), 0.14);
+  border: 1px solid rgba(var(--interactive-accent-rgb), 0.45);
+  color: var(--interactive-accent);
+  border-radius: 5px;
+  padding: 1px 6px;
+  margin: 0 1px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.3;
+  vertical-align: baseline;
+  user-select: none;
+  -webkit-user-select: none;
+  max-width: 100%;
+}
+
+.shotgun-mention-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.shotgun-mention-pill-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.shotgun-mention-pill-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+
+.shotgun-mention-pill-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  margin-left: 1px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--interactive-accent);
+  cursor: pointer;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.shotgun-mention-pill-remove:hover {
+  opacity: 1;
+  background-color: rgba(var(--interactive-accent-rgb), 0.2);
+}
+
+.shotgun-mention-pill-remove svg {
+  width: 10px;
+  height: 10px;
+}
+
+.shotgun-chatbox-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.shotgun-privacy-btn {
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-primary);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.shotgun-privacy-btn:hover:not(:disabled) {
+  color: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  background-color: var(--background-modifier-hover);
+}
+
+.shotgun-privacy-btn.is-active {
+  color: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  background-color: rgba(var(--interactive-accent-rgb), 0.14);
+}
+
+.shotgun-privacy-btn.is-locked {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.shotgun-privacy-btn.is-active.is-locked {
+  opacity: 0.72;
+}
+
+.shotgun-input-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  max-width: 100%;
+}
+
+.shotgun-reasoning-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 0 8px;
+  height: 32px;
+  width: 13.5em;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--interactive-accent);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.shotgun-reasoning-pill-btn:hover {
+  background-color: var(--background-modifier-hover);
+  border-color: var(--interactive-accent);
+}
+
+.shotgun-brain-icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--interactive-accent);
+}
+
+.shotgun-brain-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.shotgun-send-btn {
+  background-color: var(--interactive-accent);
+  border: 1px solid transparent;
+  color: var(--text-on-accent);
+  border-radius: 6px;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+  flex-shrink: 0;
+}
+
+.shotgun-send-btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.shotgun-send-btn:hover {
+  background-color: var(--interactive-accent-hover);
+  transform: translateY(-1px);
+}
+
+.shotgun-send-btn.is-stop {
+  background-color: var(--text-error);
+}
+
+.shotgun-send-btn.is-stop:hover {
+  background-color: var(--text-error);
+  filter: brightness(0.9);
+}
+
+/* ==========================================================================
+   Scope Tree Picker Modal
+   ========================================================================== */
+
+.modal.shotgun-scope-modal-shell {
+  width: 760px;
+  max-width: 92vw;
+  height: 78vh;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.shotgun-scope-tree-modal {
+  width: 100%;
+  max-width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shotgun-scope-modal-header h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.shotgun-scope-quickbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shotgun-scope-pill-btn {
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  border-radius: 16px;
+  padding: 4px 12px;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.shotgun-scope-pill-btn:hover {
+  color: var(--text-normal);
+  border-color: var(--interactive-accent);
+}
+
+.shotgun-scope-pill-btn.is-selected {
+  background-color: rgba(var(--interactive-accent-rgb), 0.15);
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+  font-weight: 600;
+}
+
+.shotgun-scope-summary {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  padding: 6px 10px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.shotgun-scope-search-wrapper input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-primary);
+  color: var(--text-normal);
+  outline: none;
+  font-size: 0.85rem;
+}
+
+.shotgun-scope-tree-container {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  padding: 6px 4px;
+}
+
+.shotgun-scope-tree-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  min-width: 0;
+  transition: background-color 0.1s ease;
+}
+
+.shotgun-scope-tree-item:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.shotgun-scope-tree-item input[type="checkbox"] {
+  cursor: pointer;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.shotgun-scope-tree-item .shotgun-scope-icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.shotgun-scope-tree-item .shotgun-scope-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.shotgun-scope-tree-item.is-folder .shotgun-scope-name {
+  font-weight: 600;
+}
+
+.shotgun-scope-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.shotgun-scope-chevron:hover:not(:disabled) {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.shotgun-scope-chevron.is-empty {
+  visibility: hidden;
+  cursor: default;
+}
+
+.shotgun-scope-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
+.shotgun-scope-chevron-spacer {
+  display: inline-block;
+  width: 18px;
+  flex-shrink: 0;
+}
+
+.shotgun-tree-children.is-collapsed {
+  display: none;
+}
+
+.shotgun-scope-disabled-hint {
+  padding: 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-style: italic;
+  font-size: 0.85rem;
+}
+
+.shotgun-scope-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ==========================================================================
+   Conversation Browser Modal
+   ========================================================================== */
+
+.modal.shotgun-browser-modal-shell {
+  width: 960px;
+  max-width: 94vw;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.shotgun-browser-modal {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shotgun-browser-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.shotgun-browser-title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.shotgun-project-badge {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.shotgun-browser-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
+}
+
+.shotgun-browser-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.shotgun-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-primary);
+  color: var(--text-normal);
+  outline: none;
+}
+
+.shotgun-search-input:focus {
+  border-color: var(--interactive-accent);
+}
+
+.shotgun-browser-scope-select {
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-normal);
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 0.84rem;
+  max-width: 240px;
+  cursor: pointer;
+  outline: none;
+  flex-shrink: 0;
+}
+
+.shotgun-browser-scope-select:hover,
+.shotgun-browser-scope-select:focus {
+  border-color: var(--interactive-accent);
+}
+
+.shotgun-conversation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+}
+
+.shotgun-conversation-card {
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.shotgun-conversation-card:hover {
+  border-color: var(--interactive-accent);
+  background-color: var(--background-primary-alt);
+}
+
+.shotgun-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shotgun-card-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shotgun-source-tag {
+  font-size: 0.7rem;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.shotgun-source-tag.is-vault {
+  background-color: rgba(66, 153, 225, 0.15);
+  color: #63b3ed;
+  border: 1px solid rgba(66, 153, 225, 0.3);
+}
+
+.shotgun-source-tag.is-global {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+.shotgun-card-snippet {
+  font-size: 0.83rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.4;
+}
+
+.shotgun-card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.shotgun-card-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.shotgun-card-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.shotgun-btn {
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-normal);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.shotgun-btn:hover {
+  background-color: var(--background-modifier-hover);
+  border-color: var(--interactive-accent);
+}
+
+.shotgun-btn-primary {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: var(--interactive-accent);
+}
+
+.shotgun-btn-primary:hover {
+  background-color: var(--interactive-accent-hover);
+}
+
+.shotgun-loading-spinner,
+.shotgun-empty-state {
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+/* ==========================================================================
+   Conversations Tree / Flat List View
+   ========================================================================== */
+
+.shotgun-tree-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--background-primary);
+}
+
+.shotgun-tree-topbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background-color: var(--background-secondary);
+}
+
+.shotgun-tree-search-input {
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-normal);
+  outline: none;
+}
+
+.shotgun-tree-search-input:focus {
+  border-color: var(--interactive-accent);
+}
+
+.shotgun-tree-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shotgun-threads-list-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shotgun-threads-empty {
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+.shotgun-thread-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.shotgun-thread-item:hover {
+  background-color: var(--background-modifier-hover);
+  border-color: var(--interactive-accent);
+}
+
+.shotgun-thread-item.is-active {
+  background-color: var(--background-modifier-hover);
+  border-left: 3px solid var(--interactive-accent);
+}
+
+.shotgun-thread-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  overflow: hidden;
+}
+
+.shotgun-thread-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.shotgun-thread-icon {
+  display: flex;
+  align-items: center;
+  color: var(--interactive-accent);
+  flex-shrink: 0;
+}
+
+.shotgun-thread-title {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shotgun-thread-scope-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.shotgun-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+.shotgun-scope-pill .shotgun-pill-icon {
+  display: flex;
+  align-items: center;
+}
+
+.shotgun-scope-pill.is-vault {
+  background-color: rgba(var(--interactive-accent-rgb), 0.15);
+  color: var(--interactive-accent);
+  border: 1px solid rgba(var(--interactive-accent-rgb), 0.3);
+}
+
+.shotgun-scope-pill.is-note {
+  background-color: rgba(var(--interactive-accent-rgb), 0.1);
+  color: var(--interactive-accent);
+}
+
+.shotgun-scope-pill.is-folder {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.shotgun-scope-pill.is-global {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+.shotgun-thread-meta {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin-left: 4px;
+}
+
+.shotgun-tree-delete-btn {
+  opacity: 0;
+  width: 22px !important;
+  height: 22px !important;
+  padding: 0 !important;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: 4px;
+  transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.shotgun-thread-item:hover .shotgun-tree-delete-btn {
+  opacity: 0.7;
+}
+
+.shotgun-tree-delete-btn:hover {
+  opacity: 1 !important;
+  color: var(--text-error);
+  background-color: var(--background-modifier-hover);
+}
+
+.shotgun-btn-danger {
+  color: var(--text-error) !important;
+  border-color: var(--text-error) !important;
+}
+
+.shotgun-btn-danger:hover {
+  background-color: var(--text-error) !important;
+  color: var(--text-on-accent) !important;
+}
+
+/* ==========================================================================
+   Target Note Scope Selector Bar
+   ========================================================================== */
+
+.shotgun-target-note-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 0 8px;
+  height: 32px;
+  width: 13.5em;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--interactive-accent);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.shotgun-target-note-bar:hover {
+  background-color: var(--background-modifier-hover);
+  border-color: var(--interactive-accent);
+}
+
+.shotgun-target-icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--interactive-accent);
+}
+
+.shotgun-target-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.shotgun-target-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.shotgun-target-clear-btn {
+  width: 16px !important;
+  height: 16px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--interactive-accent);
+  font-size: 0.7rem;
+}
+
+/* ==========================================================================
+   Scoped Vault Tools & Edit Approval Modal
+   ========================================================================== */
+
+.shotgun-msg-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 4px 0;
+}
+
+.shotgun-tool-card {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.shotgun-tool-card.is-ok {
+  border-left: 3px solid var(--color-green, #38a169);
+}
+
+.shotgun-tool-card.is-rejected {
+  border-left: 3px solid var(--text-muted);
+}
+
+.shotgun-tool-card.is-error {
+  border-left: 3px solid var(--color-red, #e53e3e);
+}
+
+.shotgun-tool-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.shotgun-tool-status {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+}
+
+.shotgun-tool-summary {
+  flex: 1;
+  color: var(--text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shotgun-tool-note-link {
+  color: var(--interactive-accent);
+  cursor: pointer;
+  text-decoration: underline;
+  font-weight: 500;
+}
+
+.shotgun-tool-revert-btn {
+  margin-left: auto;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+  border-radius: 4px;
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.shotgun-tool-revert-btn:hover:not(:disabled) {
+  color: var(--text-normal);
+  border-color: var(--interactive-accent);
+}
+
+.shotgun-tool-revert-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.modal.shotgun-approval-modal-shell {
+  width: 820px;
+  max-width: 92vw;
+  max-height: 90vh;
+}
+
+.shotgun-approval-modal {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shotgun-approval-modal h3 {
+  margin: 0;
+}
+
+.shotgun-approval-path {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+}
+
+.shotgun-diff-view {
+  max-height: 55vh;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  font-family: var(--font-monospace);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.shotgun-diff-line {
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.shotgun-diff-line.is-removed {
+  background-color: rgba(var(--color-red-rgb, 229, 62, 62), 0.16);
+  color: var(--color-red, #e53e3e);
+}
+
+.shotgun-diff-line.is-added {
+  background-color: rgba(var(--color-green-rgb, 56, 161, 105), 0.16);
+  color: var(--color-green, #38a169);
+}
+
+.shotgun-diff-line.is-context {
+  color: var(--text-muted);
+}
+
+.shotgun-approval-preview summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.shotgun-approval-full {
+  max-height: 45vh;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 6px;
+  background-color: var(--background-primary-alt);
+  border: 1px solid var(--background-modifier-border);
+  font-size: 0.76rem;
+  white-space: pre-wrap;
+}
+
+.shotgun-approval-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.shotgun-system-prompt-input {
+  width: 100%;
+  min-height: 180px;
+  resize: vertical;
+}
+
+/* ==========================================================================
+   @ Mention Note Autocomplete Popover
+   ========================================================================== */
+
+.shotgun-mention-popover {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.shotgun-mention-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shotgun-mention-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  min-width: 0;
+  transition: background-color 0.1s ease;
+}
+
+.shotgun-mention-item:hover,
+.shotgun-mention-item.is-selected {
+  background-color: var(--background-modifier-hover);
+}
+
+.shotgun-mention-item.is-selected {
+  outline: 1px solid rgba(var(--interactive-accent-rgb), 0.35);
+}
+
+.shotgun-mention-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.shotgun-mention-item.is-selected .shotgun-mention-icon {
+  color: var(--interactive-accent);
+}
+
+.shotgun-mention-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.shotgun-mention-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.shotgun-mention-title {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shotgun-mention-path {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shotgun-mention-badge {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background-color: rgba(var(--interactive-accent-rgb), 0.14);
+  color: var(--interactive-accent);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.shotgun-mention-empty {
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.shotgun-mention-hint {
+  padding: 4px 10px;
+  font-size: 0.7rem;
+  color: var(--text-faint);
+  background-color: var(--background-secondary);
+  border-top: 1px solid var(--background-modifier-border);
+  text-align: right;
+}
+
+/* ==========================================================================
+   Floating Chat Window Modal
+   ========================================================================== */
+
+.modal-container.shotgun-floating-modal-container .modal-bg {
+  background-color: rgba(0, 0, 0, 0.25);
+}
+
+.modal.shotgun-floating-modal-shell {
+  width: 600px;
+  height: 74vh;
+  min-width: 360px;
+  min-height: 360px;
+  max-width: 94vw;
+  max-height: 92vh;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  resize: both;
+  border-radius: 12px;
+  border: 1px solid var(--background-modifier-border-hover, var(--background-modifier-border));
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.42);
+}
+
+.modal.shotgun-floating-modal-shell.is-dragging {
+  user-select: none;
+}
+
+.modal.shotgun-floating-modal-shell > .modal-close-button {
+  display: none;
+}
+
+.shotgun-floating-modal-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.shotgun-chat-header.is-draggable {
+  cursor: grab;
+  padding: 8px 12px;
+}
+
+.modal.shotgun-floating-modal-shell.is-dragging .shotgun-chat-header.is-draggable {
+  cursor: grabbing;
+}
+
+.shotgun-chat-header.is-draggable button,
+.shotgun-chat-header.is-draggable select {
+  cursor: pointer;
+}
+
+.shotgun-floating-close-btn:hover {
+  color: var(--text-error);
+}
+
+/* Settings Tabs */
+.shotgun-settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  margin: 12px 0 18px 0;
+  padding-bottom: 8px;
+}
+
+.shotgun-settings-tab {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: var(--font-ui-small);
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.shotgun-settings-tab:hover {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.shotgun-settings-tab.is-active {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: var(--interactive-accent);
+}
+
+.shotgun-settings-tab-body h3:first-child {
+  margin-top: 0;
+}
+
+
