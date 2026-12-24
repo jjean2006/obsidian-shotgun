@@ -1,6 +1,6 @@
 {
   "name": "shotgun",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Shotgun for Obsidian: an AI assistant riding shotgun through research, studies, and creation with local AI (Ollama, llama.cpp) and Google Gemini.",
   "main": "main.js",
   "scripts": {
