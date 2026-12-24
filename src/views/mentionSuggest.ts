@@ -175,7 +175,7 @@ export class MentionSuggest {
     const lineBefore = before.slice(lineStart);
 
     const wikiMatch = lineBefore.match(/\[\[([^\]\n]*)$/);
-    const atMatch = lineBefore.match(/(?:^|[\s(\[{])@([^\n@]*)$/);
+    const atMatch = lineBefore.match(/(?:^|[\s([{])@([^\n@]*)$/);
 
     const wikiStart = wikiMatch ? lineBefore.length - wikiMatch[0].length : -1;
     const atStart = atMatch ? lineBefore.length - atMatch[1].length - 1 : -1;
@@ -409,8 +409,9 @@ export class MentionSuggest {
   }
 
   private createMentionPill(item: MentionCandidate, mentionText: string): HTMLElement {
-    const pill = document.createElement("span");
-    pill.className = `shotgun-mention-pill ${item.kind === "folder" ? "is-folder" : "is-file"}`;
+    const pill = createEl("span", {
+      cls: `shotgun-mention-pill ${item.kind === "folder" ? "is-folder" : "is-file"}`,
+    });
     pill.setAttribute("contenteditable", "false");
     pill.setAttribute("data-mention-text", mentionText);
     const path = item.kind === "folder" ? item.folder.path : item.file.path;

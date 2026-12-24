@@ -39,7 +39,7 @@ export class VaultConversationService {
     if (conv.filePath) {
       const file = this.app.vault.getAbstractFileByPath(conv.filePath);
       if (file) {
-        await this.app.vault.trash(file, true);
+        await this.app.fileManager.trashFile(file);
       }
     }
   }

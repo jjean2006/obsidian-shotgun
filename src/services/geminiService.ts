@@ -1,8 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
 import { App, Notice, TFile, normalizePath } from "obsidian";
-import * as fs from "fs";
-import * as os from "os";
-import * as path from "path";
 import {
   ChatCallbacks,
   ShotgunPluginSettings,
@@ -816,19 +813,7 @@ export class GeminiService {
       }
     }
 
-    try {
-      const resolvedPath = rawFile.startsWith("~/")
-        ? path.join(os.homedir(), rawFile.slice(2))
-        : rawFile;
-      if (fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).isFile()) {
-        const text = fs.readFileSync(resolvedPath, "utf8").trim();
-        if (text) return text;
-      }
-    } catch (err) {
-      console.warn("Failed to read local system prompt file:", err);
-    }
-
-    new Notice(`System prompt file "${rawFile}" not found; falling back to inline System Prompt.`);
+    new Notice(`System prompt vault note "${rawFile}" not found; falling back to inline system prompt.`);
     return null;
   }
 

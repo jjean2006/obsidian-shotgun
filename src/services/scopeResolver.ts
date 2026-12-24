@@ -3,25 +3,29 @@ import { Conversation, ShotgunPluginSettings } from "../types";
 
 export function isScopeExcludedPath(
   path: string,
-  settings: ShotgunPluginSettings
+  settings: ShotgunPluginSettings,
+  configDir: string
 ): boolean {
+  const cfgPrefix = `${normalizePath(configDir)}/`;
   const savePrefix = settings.vaultSavePath
     ? normalizePath(settings.vaultSavePath) + "/"
-  : "";
+    : "";
   return (
-    path.startsWith(".obsidian/") ||
+    path.startsWith(cfgPrefix) ||
     (Boolean(savePrefix) && path.startsWith(savePrefix))
   );
 }
 
 export function isScopeExcludedFolder(
   folder: TFolder,
-  settings: ShotgunPluginSettings
+  settings: ShotgunPluginSettings,
+  configDir: string
 ): boolean {
+  const cfgDir = normalizePath(configDir);
   if (
-    folder.name === ".obsidian" ||
-    folder.path === ".obsidian" ||
-    folder.path.startsWith(".obsidian/")
+    folder.name === cfgDir ||
+    folder.path === cfgDir ||
+    folder.path.startsWith(`${cfgDir}/`)
   ) {
     return true;
   }
@@ -40,7 +44,7 @@ export function getEligibleScopeFiles(
 ): TFile[] {
   return app.vault
     .getMarkdownFiles()
-    .filter((f) => !isScopeExcludedPath(f.path, settings));
+    .filter((f) => !isScopeExcludedPath(f.path, settings, app.vault.configDir));
 }
 
 export function getEligibleScopeFolders(
@@ -51,14 +55,14 @@ export function getEligibleScopeFolders(
   Vault.recurseChildren(app.vault.getRoot(), (item) => {
     if (!(item instanceof TFolder)) return;
     if (item.path === "/" || item.path === "") return;
-    if (isScopeExcludedPath(`${item.path}/`, settings)) return;
+    if (isScopeExcludedPath(`${item.path}/`, settings, app.vault.configDir)) return;
 
     let noteCount = 0;
     Vault.recurseChildren(item, (child) => {
       if (
         child instanceof TFile &&
         child.extension === "md" &&
-        !isScopeExcludedPath(child.path, settings)
+        !isScopeExcludedPath(child.path, settings, app.vault.configDir)
       ) {
         noteCount++;
       }
@@ -76,7 +80,7 @@ export function resolveScopeFiles(
   conv: Conversation,
   settings: ShotgunPluginSettings
 ): TFile[] {
-  const excluded = (p: string) => isScopeExcludedPath(p, settings);
+  const excluded = (p: string) => isScopeExcludedPath(p, settings, app.vault.configDir);
 
   if (conv.scope === "vault") {
     return getEligibleScopeFiles(app, settings);

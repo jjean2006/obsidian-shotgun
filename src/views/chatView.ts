@@ -6,7 +6,6 @@ import {
   ItemView,
   WorkspaceLeaf,
   MarkdownRenderer,
-  MarkdownView,
   Notice,
   setIcon,
   Menu,
@@ -1544,7 +1543,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
       if (
         f instanceof TFile &&
         f.extension === "md" &&
-        !isScopeExcludedPath(f.path, this.plugin.settings)
+        !isScopeExcludedPath(f.path, this.plugin.settings, this.app.vault.configDir)
       ) {
         fileMap.set(f.path, f);
       }
@@ -1555,7 +1554,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
         d instanceof TFolder &&
         d.path !== "/" &&
         d.path !== "" &&
-        !isScopeExcludedFolder(d, this.plugin.settings)
+        !isScopeExcludedFolder(d, this.plugin.settings, this.app.vault.configDir)
       ) {
         folderMap.set(d.path, d);
       }
@@ -1580,7 +1579,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
     }
 
     // 3. Raw @Note or @Folder tokens typed without using the popover
-    const atRe = /(?:^|[\s(\[{])@([^\s@\]\)`]+)/g;
+    const atRe = /(?:^|[\s([{])@([^\s@\])`]+)/g;
     let eligibleFiles: TFile[] | null = null;
     let eligibleFolders: Array<{ folder: TFolder; noteCount: number }> | null = null;
     while ((m = atRe.exec(text)) !== null) {
@@ -2122,7 +2121,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
           return;
         }
         if (canRevertCreate) {
-          await this.app.vault.trash(file, true);
+          await this.app.fileManager.trashFile(file);
           new Notice(`Moved created note [[${file.basename}]] to trash.`);
         } else {
           await this.app.vault.modify(file, ev.previousContent!);

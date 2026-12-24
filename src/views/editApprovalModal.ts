@@ -101,7 +101,7 @@ export class EditApprovalModal extends Modal {
       return false;
     });
 
-    setTimeout(() => approveBtn.focus(), 10);
+    window.setTimeout(() => approveBtn.focus(), 10);
   }
 
   private renderDiff(container: HTMLElement) {

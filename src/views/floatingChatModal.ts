@@ -79,12 +79,14 @@ export class FloatingChatModal extends Modal {
     const origLeft = rect.left;
     const origTop = rect.top;
 
-    this.modalEl.style.position = "fixed";
-    this.modalEl.style.margin = "0";
-    this.modalEl.style.left = `${origLeft}px`;
-    this.modalEl.style.top = `${origTop}px`;
-    this.modalEl.style.width = `${rect.width}px`;
-    this.modalEl.style.height = `${rect.height}px`;
+    this.modalEl.setCssStyles({
+      position: "fixed",
+      margin: "0",
+      left: `${origLeft}px`,
+      top: `${origTop}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+    });
     this.modalEl.addClass("is-dragging");
 
     const onPointerMove = (moveEvent: PointerEvent) => {

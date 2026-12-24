@@ -71,13 +71,13 @@ export default class ShotgunPlugin extends Plugin {
     // Auto-load models available for the stored API key, Ollama, and llama.cpp once workspace is ready
     this.app.workspace.onLayoutReady(() => {
       if (this.getApiKey()) {
-        this.syncModelsForApiKey(false);
+        void this.syncModelsForApiKey(false);
       }
       if (this.settings.ollamaEnabled === true) {
-        this.syncOllamaModels(false);
+        void this.syncOllamaModels(false);
       }
       if (this.settings.llamaCppEnabled === true) {
-        this.syncLlamaCppModels(false);
+        void this.syncLlamaCppModels(false);
       }
     });
 
@@ -124,8 +124,8 @@ export default class ShotgunPlugin extends Plugin {
 
     // Add Commands
     this.addCommand({
-      id: "shotgun-open-chat",
-      name: "Open Shotgun chat",
+      id: "open-chat",
+      name: "Open chat",
       callback: async () => {
         const chatView = await this.activateChatView();
         chatView?.focusInput();
@@ -133,39 +133,39 @@ export default class ShotgunPlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "shotgun-open-chat-tab",
-      name: "Open Shotgun chat in new tab",
+      id: "open-chat-tab",
+      name: "Open chat in new tab",
       callback: async () => {
         await this.openChatInLocation("tab");
       },
     });
 
     this.addCommand({
-      id: "shotgun-open-chat-split",
-      name: "Open Shotgun chat in split pane",
+      id: "open-chat-split",
+      name: "Open chat in split pane",
       callback: async () => {
         await this.openChatInLocation("split-vertical");
       },
     });
 
     this.addCommand({
-      id: "shotgun-open-floating-chat",
-      name: "Open floating Shotgun chat",
+      id: "open-floating-chat",
+      name: "Open floating chat",
       callback: async () => {
         await this.openFloatingChat();
       },
     });
 
     this.addCommand({
-      id: "shotgun-toggle-floating-chat",
-      name: "Toggle floating Shotgun chat",
+      id: "toggle-floating-chat",
+      name: "Toggle floating chat",
       callback: async () => {
         await this.toggleFloatingChat();
       },
     });
 
     this.addCommand({
-      id: "shotgun-new-chat",
+      id: "new-chat",
       name: "New chat",
       callback: async () => {
         const chatView = await this.activateChatView();
@@ -175,7 +175,7 @@ export default class ShotgunPlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "shotgun-browse-threads",
+      id: "browse-threads",
       name: "Browse threads",
       callback: () => {
         this.openConversationBrowser();
@@ -183,7 +183,7 @@ export default class ShotgunPlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "shotgun-quote-selection",
+      id: "quote-selection",
       name: "Quote selected text in chat",
       editorCallback: (editor: Editor, view: MarkdownView | MarkdownFileInfo) => {
         this.quoteSelectionFromEditor(editor, view);
@@ -191,7 +191,7 @@ export default class ShotgunPlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "shotgun-attach-note",
+      id: "attach-note",
       name: "Attach active note as context in chat",
       callback: () => {
         this.attachActiveNoteToChat();
@@ -199,8 +199,8 @@ export default class ShotgunPlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "shotgun-ask-about-selection",
-      name: "Ask Shotgun about selection",
+      id: "ask-about-selection",
+      name: "Ask about selection",
       editorCallback: async (editor: Editor, view: MarkdownView | MarkdownFileInfo) => {
         const selected = editor.getSelection();
         if (!selected.trim()) {
@@ -497,7 +497,7 @@ export default class ShotgunPlugin extends Plugin {
     const { workspace } = this.app;
     const leaves = workspace.getLeavesOfType(SHOTGUN_CHAT_VIEW_TYPE);
     if (leaves.length > 0) {
-      workspace.revealLeaf(leaves[0]);
+      await workspace.revealLeaf(leaves[0]);
       return leaves[0].view as ShotgunChatView;
     }
 
@@ -534,7 +534,7 @@ export default class ShotgunPlugin extends Plugin {
       });
     }
 
-    workspace.revealLeaf(leaf);
+    await workspace.revealLeaf(leaf);
     const chatView = leaf.view as ShotgunChatView;
     if (conv) {
       chatView.loadConversation(conv);
@@ -588,7 +588,7 @@ export default class ShotgunPlugin extends Plugin {
       lineEnd: cursorTo.line + 1,
     };
 
-    this.activateChatView().then((view) => {
+    void this.activateChatView().then((view) => {
       view?.addQuote(quote);
       new Notice(`Quoted ${quote.selectedText.length} chars from [[${quote.fileName}]]`);
     });
@@ -638,7 +638,7 @@ export default class ShotgunPlugin extends Plugin {
       chatView.addQuote(quote);
       new Notice(`Attached [[${file.basename}]] to chat.`);
     } else {
-      this.activateChatView().then((view) => {
+      void this.activateChatView().then((view) => {
         view?.addQuote(quote);
         new Notice(`Attached [[${file.basename}]] to chat.`);
       });
@@ -648,7 +648,7 @@ export default class ShotgunPlugin extends Plugin {
 
   openConversationBrowser() {
     new ConversationBrowserModal(this.app, this, (selectedConv: Conversation) => {
-      this.activateChatView().then((chatView) => {
+      void this.activateChatView().then((chatView) => {
         chatView?.loadConversation(selectedConv);
       });
     }).open();

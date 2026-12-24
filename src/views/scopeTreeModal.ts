@@ -66,22 +66,24 @@ export class ScopeTreeModal extends Modal {
   }
 
   private isIgnoredFolder(folder: TFolder): boolean {
+    const configDir = this.app.vault.configDir;
     if (this.settings) {
-      return isScopeExcludedFolder(folder, this.settings);
+      return isScopeExcludedFolder(folder, this.settings, configDir);
     }
     return (
-      folder.name === ".obsidian" ||
-      folder.path === ".obsidian" ||
-      folder.path.startsWith(".obsidian/")
+      folder.name === configDir ||
+      folder.path === configDir ||
+      folder.path.startsWith(`${configDir}/`)
     );
   }
 
   private isIgnoredFile(file: TFile): boolean {
     if (file.extension !== "md") return true;
+    const configDir = this.app.vault.configDir;
     if (this.settings) {
-      return isScopeExcludedPath(file.path, this.settings);
+      return isScopeExcludedPath(file.path, this.settings, configDir);
     }
-    return file.path.startsWith(".obsidian/");
+    return file.path.startsWith(`${configDir}/`);
   }
 
   private areAllChildrenSelected(folder: TFolder): boolean {

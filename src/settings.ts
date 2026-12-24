@@ -71,7 +71,6 @@ export class ShotgunSettingTab extends PluginSettingTab {
       this.activeTab = "general";
     }
 
-    containerEl.createEl("h2", { text: "Shotgun settings" });
 
     const tabs: Array<{ id: SettingsTabId; label: string }> = [
       { id: "general", label: "General" },
@@ -169,7 +168,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
     const llamaCppEnabled = this.plugin.settings.llamaCppEnabled === true;
 
     // Providers Section
-    containerEl.createEl("h3", { text: "Providers" });
+    new Setting(containerEl).setName("Providers").setHeading();
 
     const missingProviders: Array<{ id: OptionalProviderId; label: string }> = [];
     if (!ollamaEnabled) missingProviders.push({ id: "ollama", label: "Ollama" });
@@ -254,7 +253,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
         });
     }
 
-    containerEl.createEl("h3", { text: "Model & behavior" });
+    new Setting(containerEl).setName("Model & behavior").setHeading();
 
     const availableModels = this.plugin.geminiService.getAvailableModels();
 
@@ -368,7 +367,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
 
     this.renderSystemPromptsSection(containerEl, availableModels);
 
-    containerEl.createEl("h3", { text: "Vault tools" });
+    new Setting(containerEl).setName("Vault tools").setHeading();
 
     new Setting(containerEl)
       .setName("Max tool steps per message")
@@ -388,7 +387,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
           });
       });
 
-    containerEl.createEl("h3", { text: "Vault integration & storage" });
+    new Setting(containerEl).setName("Vault integration & storage").setHeading();
 
     new Setting(containerEl)
       .setName("Default chat location")
@@ -436,7 +435,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
     containerEl: HTMLElement,
     availableModels: Array<{ id: string; displayName: string }>
   ): void {
-    containerEl.createEl("h3", { text: "Global system prompt" });
+    new Setting(containerEl).setName("Global system prompt").setHeading();
 
     const promptModels = [...availableModels];
     const customModelTrimmed = (this.plugin.settings.customModel || "").trim();
@@ -576,15 +575,17 @@ export class ShotgunSettingTab extends PluginSettingTab {
           .setButtonText("Browse")
           .setTooltip("Pick a markdown note from your vault")
           .onClick(() => {
-            new SystemPromptFileModal(this.app, async (file) => {
-              promptFileText?.setValue(file.path);
-              if (isDefaultTarget) {
-                this.plugin.settings.systemPromptFile = file.path;
-                await this.plugin.saveSettings();
-              } else {
-                await setModelPromptField(targetModelId, "systemPromptFile", file.path);
-                this.display();
-              }
+            new SystemPromptFileModal(this.app, (file) => {
+              void (async () => {
+                promptFileText?.setValue(file.path);
+                if (isDefaultTarget) {
+                  this.plugin.settings.systemPromptFile = file.path;
+                  await this.plugin.saveSettings();
+                } else {
+                  await setModelPromptField(targetModelId, "systemPromptFile", file.path);
+                  this.display();
+                }
+              })();
             }).open();
           });
       })
@@ -634,7 +635,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
   }
 
   private renderGeminiTab(containerEl: HTMLElement): void {
-    containerEl.createEl("h3", { text: "Gemini API" });
+    new Setting(containerEl).setName("Gemini API").setHeading();
 
     const apiKeySetting = new Setting(containerEl)
       .setName("Google Gemini API key")
@@ -699,7 +700,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
           });
       });
 
-    containerEl.createEl("h3", { text: "Gemini features & privacy" });
+    new Setting(containerEl).setName("Gemini features & privacy").setHeading();
 
     new Setting(containerEl)
       .setName("Enable built-in Google Search & URL context")
@@ -734,7 +735,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
   }
 
   private renderOllamaTab(containerEl: HTMLElement): void {
-    containerEl.createEl("h3", { text: "Ollama (local models)" });
+    new Setting(containerEl).setName("Ollama (local models)").setHeading();
 
     new Setting(containerEl)
       .setName("Ollama server URL")
@@ -789,7 +790,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
 
     this.renderProviderSystemPromptSection(containerEl, "ollama", "Ollama");
 
-    containerEl.createEl("h3", { text: "Provider management" });
+    new Setting(containerEl).setName("Provider management").setHeading();
 
     new Setting(containerEl)
       .setName("Remove Ollama provider")
@@ -805,7 +806,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
   }
 
   private renderLlamaCppTab(containerEl: HTMLElement): void {
-    containerEl.createEl("h3", { text: "Llama.cpp server (local models)" });
+    new Setting(containerEl).setName("Llama.cpp server (local models)").setHeading();
 
     new Setting(containerEl)
       .setName("llama.cpp server URL")
@@ -863,7 +864,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
 
     this.renderProviderSystemPromptSection(containerEl, "llamacpp", "Llama.cpp");
 
-    containerEl.createEl("h3", { text: "Provider management" });
+    new Setting(containerEl).setName("Provider management").setHeading();
 
     new Setting(containerEl)
       .setName("Remove Llama.cpp provider")
@@ -883,7 +884,7 @@ export class ShotgunSettingTab extends PluginSettingTab {
     provider: ProviderId,
     label: string
   ): void {
-    containerEl.createEl("h3", { text: `${label} system prompt` });
+    new Setting(containerEl).setName(`${label} system prompt`).setHeading();
 
     const setField = async (field: "systemPrompt" | "systemPromptFile", val: string) => {
       if (!this.plugin.settings.providerSystemPrompts) {
@@ -928,10 +929,12 @@ export class ShotgunSettingTab extends PluginSettingTab {
           .setButtonText("Browse")
           .setTooltip("Pick a markdown note from your vault")
           .onClick(() => {
-            new SystemPromptFileModal(this.app, async (file) => {
-              promptFileText?.setValue(file.path);
-              await setField("systemPromptFile", file.path);
-              this.display();
+            new SystemPromptFileModal(this.app, (file) => {
+              void (async () => {
+                promptFileText?.setValue(file.path);
+                await setField("systemPromptFile", file.path);
+                this.display();
+              })();
             }).open();
           });
       })

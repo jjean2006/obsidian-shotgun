@@ -39,7 +39,7 @@
 
 ### 📝 Hierarchical System Prompts & Thread Export
 - **Global, Per-Provider & Per-Model Prompts:** Customize a global system prompt, or override it for a specific provider (`Ollama`, `llama.cpp`, `Gemini`) or individual model.
-- **System Prompt File:** Point any target to a vault note (via **Browse**) or a local file path for versioned instructions that load live without reopening Settings.
+- **System Prompt File:** Point any target to a vault note (via **Browse**) for versioned instructions that load live without reopening Settings.
 - **Thread Browser & Markdown Export:** Browse saved threads by scope, auto-detect vault conversations (default `Shotgun/Conversations`), and export threads to vault notes (with collapsible `> [!example]- 🛠 Tools` callouts; raw step payloads and thought signatures are never exported).
 
 ---
@@ -48,16 +48,16 @@
 
 | Command | Description |
 | :--- | :--- |
-| `Open Shotgun chat` | Open and focus the chat in your default location |
-| `Open Shotgun chat in new tab` | Open chat in a new workspace tab |
-| `Open Shotgun chat in split pane` | Open chat in a vertical split pane |
-| `Open floating Shotgun chat` | Open the floating chat modal |
-| `Toggle floating Shotgun chat` | Toggle the floating chat modal open/closed |
-| `New chat` | Start a fresh conversation |
-| `Browse threads` | Open the conversation thread browser |
-| `Quote selected text in chat` | Add the current editor selection as quoted context |
-| `Attach active note as context in chat` | Attach the active note to the current chat |
-| `Ask Shotgun about selection` | Quote the selection and focus the chat view |
+| `Shotgun: Open chat` | Open and focus the chat in your default location |
+| `Shotgun: Open chat in new tab` | Open chat in a new workspace tab |
+| `Shotgun: Open chat in split pane` | Open chat in a vertical split pane |
+| `Shotgun: Open floating chat` | Open the floating chat modal |
+| `Shotgun: Toggle floating chat` | Toggle the floating chat modal open/closed |
+| `Shotgun: New chat` | Start a fresh conversation |
+| `Shotgun: Browse threads` | Open the conversation thread browser |
+| `Shotgun: Quote selected text in chat` | Add the current editor selection as quoted context |
+| `Shotgun: Attach active note as context in chat` | Attach the active note to the current chat |
+| `Shotgun: Ask about selection` | Quote the selection and focus the chat view |
 
 ---
 

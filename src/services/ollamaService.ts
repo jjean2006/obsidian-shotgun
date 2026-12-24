@@ -1,4 +1,3 @@
-import { ChildProcess, spawn } from "child_process";
 import * as http from "http";
 import * as https from "https";
 import { Notice } from "obsidian";
@@ -68,7 +67,6 @@ const KNOWN_THINKING_NAME_RE = /\b(qwen3|deepseek-r1|qwq|gpt-oss)\b/i;
 export class OllamaService {
   private settings: ShotgunPluginSettings;
   private capabilityCache = new Map<string, OllamaCapabilities>();
-  private spawnedServeProcess: ChildProcess | null = null;
   public runningModels = new Set<string>();
   public runningModelKeepAlive = new Map<string, boolean>();
   public lastReachable: boolean | null = null;
@@ -190,45 +188,10 @@ export class OllamaService {
     const modelName = stripOllamaPrefix(modelId);
 
     if (!(await this.isServerReachable(baseUrl))) {
-      if (!this.spawnedServeProcess || this.spawnedServeProcess.killed) {
-        try {
-          const proc = spawn("ollama", ["serve"], {
-            detached: false,
-            stdio: "ignore",
-          });
-          proc.on("error", () => {
-            if (this.spawnedServeProcess === proc) {
-              this.spawnedServeProcess = null;
-            }
-          });
-          proc.on("exit", () => {
-            if (this.spawnedServeProcess === proc) {
-              this.spawnedServeProcess = null;
-            }
-          });
-          this.spawnedServeProcess = proc;
-        } catch (err: any) {
-          throw new Error(
-            `Failed to launch \`ollama serve\`: ${err?.message || "command not found"}`
-          );
-        }
-      }
-
-      const deadline = Date.now() + 8000;
-      let ready = false;
-      while (Date.now() < deadline) {
-        if (await this.isServerReachable(baseUrl)) {
-          ready = true;
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 400));
-      }
-      if (!ready) {
-        this.lastReachable = false;
-        throw new Error(
-          `Ollama server did not respond at ${baseUrl}. Make sure Ollama is installed and runnable.`
-        );
-      }
+      this.lastReachable = false;
+      throw new Error(
+        `Ollama server is not reachable at ${baseUrl}. Start Ollama (e.g. \`ollama serve\`) and try again.`
+      );
     }
 
     await requestJson(
@@ -271,27 +234,10 @@ export class OllamaService {
 
     this.runningModels.delete(modelName);
     await this.refreshRunningModels();
-
-    if (this.spawnedServeProcess && !this.spawnedServeProcess.killed && this.runningModels.size === 0) {
-      try {
-        this.spawnedServeProcess.kill();
-      } catch (_) {
-        // Ignore
-      }
-      this.spawnedServeProcess = null;
-      this.lastReachable = false;
-    }
   }
 
   cleanup() {
-    if (this.spawnedServeProcess && !this.spawnedServeProcess.killed) {
-      try {
-        this.spawnedServeProcess.kill();
-      } catch (_) {
-        // Ignore
-      }
-      this.spawnedServeProcess = null;
-    }
+    // No child processes managed; Ollama server runs externally.
   }
 
   private async getCapabilities(
