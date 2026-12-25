@@ -22,7 +22,7 @@ import {
   ThinkingLevel,
   ToolEvent,
 } from "../types";
-import { normalizeLatexDelimiters } from "../services/messageUtils";
+import { getErrorMessage, normalizeLatexDelimiters } from "../services/messageUtils";
 import {
   getEligibleScopeFiles,
   getEligibleScopeFolders,
@@ -186,7 +186,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
         // keep rawHref as-is if not valid percent-encoding
       }
       const sourcePath = this.currentConversation.associatedNotePath || "";
-      this.app.workspace.openLinkText(
+      void this.app.workspace.openLinkText(
         decoded,
         sourcePath,
         forceNewTab || Keymap.isModEvent(e)
@@ -850,7 +850,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
       this.treeContainerEl.show();
       setIcon(this.viewToggleBtn, "message-square");
       this.viewToggleBtn.setAttr("aria-label", "Switch back to Thread");
-      this.renderTreeView();
+      void this.renderTreeView();
     } else {
       this.treeContainerEl.hide();
       this.chatContainerEl.show();
@@ -936,7 +936,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         if (!this.isGenerating) {
-          this.handleSendMessage();
+          void this.handleSendMessage();
         }
       }
     });
@@ -976,7 +976,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
         this.setGenerating(false);
         new Notice("Generation stopped.");
       } else {
-        this.handleSendMessage();
+        void this.handleSendMessage();
       }
     };
 
@@ -1055,7 +1055,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
       setIcon(clearBtn, "x");
       clearBtn.onclick = (e) => {
         e.stopPropagation();
-        this.clearScope();
+        void this.clearScope();
       };
     }
   }
@@ -1069,7 +1069,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
         targetFolders: [...this.selectedTargetFolders],
       },
       (selected: ScopeSelectionResult) => {
-        this.applyScope(selected);
+        void this.applyScope(selected);
       },
       this.plugin.settings
     ).open();
@@ -1109,7 +1109,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
         this.currentConversation.associatedNoteTitle = this.selectedTargetNoteTitle;
       }
     } else {
-      this.clearScope();
+      await this.clearScope();
       return;
     }
 
@@ -1152,13 +1152,13 @@ export class ShotgunChatPanel extends Component implements HoverParent {
 
   public async setTargetNote(path: string | null) {
     if (path) {
-      this.applyScope({
+      await this.applyScope({
         scope: "note",
         targetPaths: [path],
         targetFolders: [],
       });
     } else {
-      this.clearScope();
+      await this.clearScope();
     }
   }
 
@@ -1742,7 +1742,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
               await this.plugin.saveSettings();
             }
             if (this.currentViewMode === "tree") {
-              this.renderTreeView();
+              await this.renderTreeView();
             }
           }
         })
@@ -1775,15 +1775,13 @@ export class ShotgunChatPanel extends Component implements HoverParent {
     this.currentConversation.messages.push(assistantMessage);
     const msgElement = this.appendMessageElement(assistantMessage);
 
-    const contentTextEl = msgElement.querySelector(".shotgun-msg-content") as HTMLElement;
-    const thinkingSectionEl = msgElement.querySelector(".shotgun-msg-thinking") as HTMLElement;
-    const thinkingLabelEl = thinkingSectionEl?.querySelector(
-      ".shotgun-thinking-label"
-    ) as HTMLElement | null;
-    const toolsContainerEl = msgElement.querySelector(".shotgun-msg-tools") as HTMLElement;
-    const loadingDotsEl = msgElement.querySelector(".shotgun-loading-dots") as HTMLElement | null;
-    const loadingStatusEl = msgElement.querySelector(".shotgun-loading-status") as HTMLElement | null;
-    const usageEl = msgElement.querySelector(".shotgun-msg-usage") as HTMLElement | null;
+    const contentTextEl = msgElement.querySelector<HTMLElement>(".shotgun-msg-content")!;
+    const thinkingSectionEl = msgElement.querySelector<HTMLElement>(".shotgun-msg-thinking")!;
+    const thinkingLabelEl = thinkingSectionEl?.querySelector<HTMLElement>(".shotgun-thinking-label");
+    const toolsContainerEl = msgElement.querySelector<HTMLElement>(".shotgun-msg-tools")!;
+    const loadingDotsEl = msgElement.querySelector<HTMLElement>(".shotgun-loading-dots");
+    const loadingStatusEl = msgElement.querySelector<HTMLElement>(".shotgun-loading-status");
+    const usageEl = msgElement.querySelector<HTMLElement>(".shotgun-msg-usage");
     loadingStatusEl?.setText("");
     loadingDotsEl?.show();
     this.scrollToBottom();
@@ -1928,10 +1926,11 @@ export class ShotgunChatPanel extends Component implements HoverParent {
       );
 
       this.renderMarkdown(assistantMessage.content, contentTextEl);
-    } catch (err: any) {
+    } catch (err: unknown) {
       const providerLabel = isLlamaCpp ? "llama.cpp" : isOllama ? "Ollama" : "Gemini";
-      new Notice(`${providerLabel} error: ${err.message}`);
-      assistantMessage.content += `\n\n> ⚠️ **Error:** ${err.message}`;
+      const errMsg = getErrorMessage(err);
+      new Notice(`${providerLabel} error: ${errMsg}`);
+      assistantMessage.content += `\n\n> ⚠️ **Error:** ${errMsg}`;
       this.renderMarkdown(assistantMessage.content, contentTextEl);
     } finally {
       pauseThinkingTimer();
@@ -2084,7 +2083,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
       });
       const targetPath = ev.path;
       link.onclick = () => {
-        this.app.workspace.openLinkText(targetPath, "", false);
+        void this.app.workspace.openLinkText(targetPath, "", false);
       };
       summaryEl.appendText(linkMatch[3]);
     } else {
@@ -2386,8 +2385,8 @@ export class ShotgunChatPanel extends Component implements HoverParent {
         this.currentConversation
       );
       new Notice(`Saved thread to ${file.path}`);
-    } catch (err: any) {
-      new Notice(`Failed to save: ${err.message}`);
+    } catch (err: unknown) {
+      new Notice(`Failed to save: ${getErrorMessage(err)}`);
     }
   }
 
@@ -2510,7 +2509,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
     });
     setIcon(refreshBtn, "refresh-cw");
     refreshBtn.onclick = () => {
-      this.renderTreeView();
+      void this.renderTreeView();
     };
 
     // Threads List Body

@@ -39,12 +39,22 @@ export function modelOutputStep(text: string): StoredStep {
   };
 }
 
+export function isRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === "object" && val !== null && !Array.isArray(val);
+}
+
+export function getErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (isRecord(err) && typeof err.message === "string") return err.message;
+  return String(err);
+}
+
 export function collectStepsText(steps: StoredStep[]): string {
   let out = "";
   for (const s of steps) {
     if (s?.type === "model_output" && Array.isArray(s.content)) {
-      for (const part of s.content as any[]) {
-        if (part?.type === "text" && typeof part.text === "string") {
+      for (const part of s.content) {
+        if (isRecord(part) && part.type === "text" && typeof part.text === "string") {
           out += part.text;
         }
       }
@@ -57,26 +67,26 @@ export function collectStepsThinking(steps: StoredStep[]): string {
   let out = "";
   for (const s of steps) {
     if (s?.type === "thought" && Array.isArray(s.summary)) {
-      for (const part of s.summary as any[]) {
+      for (const part of s.summary) {
         if (typeof part === "string") out += part;
-        else if (part && typeof part.text === "string") out += part.text;
+        else if (isRecord(part) && typeof part.text === "string") out += part.text;
       }
     }
   }
   return out;
 }
 
-export function isAbortError(e: any): boolean {
-  return (
-    e?.name === "AbortError" ||
-    String(e?.message || "").toLowerCase().includes("abort")
-  );
+export function isAbortError(e: unknown): boolean {
+  const name = isRecord(e) && typeof e.name === "string" ? e.name : e instanceof Error ? e.name : "";
+  const msg = getErrorMessage(e);
+  return name === "AbortError" || msg.toLowerCase().includes("abort");
 }
 
-export function parseToolArguments(raw: string): Record<string, any> {
+export function parseToolArguments(raw: string): Record<string, unknown> {
   try {
-    return JSON.parse(raw);
-  } catch (_) {
+    const parsed: unknown = JSON.parse(raw);
+    return isRecord(parsed) ? parsed : {};
+  } catch {
     return { __parseError: raw };
   }
 }
@@ -112,7 +122,7 @@ export function normalizeLatexDelimiters(markdown: string): string {
 
   return markdown.replace(
     /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)|\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)/g,
-    (match, code, displayMath, inlineMath) => {
+    (match: string, code?: string, displayMath?: string, inlineMath?: string) => {
       if (code !== undefined) return code;
       if (displayMath !== undefined) return `$$${displayMath}$$`;
       if (inlineMath !== undefined) return `$${inlineMath.trim()}$`;

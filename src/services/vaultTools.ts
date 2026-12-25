@@ -1,6 +1,7 @@
 import { App, TFile, normalizePath } from "obsidian";
 import { ToolEvent } from "../types";
 import { EditRequest } from "../views/editApprovalModal";
+import { getErrorMessage } from "./messageUtils";
 
 const MAX_READ_CHARS = 40000;
 const LIST_PAGE_SIZE = 200;
@@ -162,7 +163,7 @@ export class VaultTools {
   async execute(call: {
     id: string;
     name: string;
-    arguments: Record<string, any>;
+    arguments: Record<string, unknown>;
   }): Promise<{ text: string; event: ToolEvent }> {
     const args = call.arguments ?? {};
     try {
@@ -182,8 +183,8 @@ export class VaultTools {
         default:
           return this.err(call.id, call.name, args, `Unknown tool "${call.name}".`);
       }
-    } catch (e: any) {
-      return this.err(call.id, call.name, args, String(e?.message ?? e));
+    } catch (e: unknown) {
+      return this.err(call.id, call.name, args, getErrorMessage(e));
     }
   }
 
@@ -206,7 +207,7 @@ export class VaultTools {
 
   private listScopeNotes(
     callId: string,
-    args: Record<string, any>
+    args: Record<string, unknown>
   ): { text: string; event: ToolEvent } {
     this.onStatus?.("Listing scoped notes…");
     const folderFilter = args.folder
@@ -246,7 +247,7 @@ export class VaultTools {
 
   private async readNote(
     callId: string,
-    args: Record<string, any>
+    args: Record<string, unknown>
   ): Promise<{ text: string; event: ToolEvent }> {
     const file = this.resolve(args.path);
     this.onStatus?.(`Reading [[${file.basename}]]…`);
@@ -291,7 +292,7 @@ export class VaultTools {
 
   private async searchNotes(
     callId: string,
-    args: Record<string, any>
+    args: Record<string, unknown>
   ): Promise<{ text: string; event: ToolEvent }> {
     const query = String(args.query ?? "").trim();
     if (!query) {
@@ -334,7 +335,7 @@ export class VaultTools {
 
   private async editNote(
     callId: string,
-    args: Record<string, any>
+    args: Record<string, unknown>
   ): Promise<{ text: string; event: ToolEvent }> {
     const file = this.resolve(args.path);
     const oldText = String(args.old_text ?? "");
@@ -439,7 +440,7 @@ export class VaultTools {
 
   private async appendToNote(
     callId: string,
-    args: Record<string, any>
+    args: Record<string, unknown>
   ): Promise<{ text: string; event: ToolEvent }> {
     const file = this.resolve(args.path);
     const toAppend = String(args.text ?? "");
@@ -501,7 +502,7 @@ export class VaultTools {
 
   private async createNote(
     callId: string,
-    args: Record<string, any>
+    args: Record<string, unknown>
   ): Promise<{ text: string; event: ToolEvent }> {
     const ARTIFACTS_ROOT = "Shotgun/Artifacts";
     let rel = String(args.path ?? "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
@@ -585,7 +586,7 @@ export class VaultTools {
   private err(
     callId: string,
     name: string,
-    args: Record<string, any>,
+    args: Record<string, unknown>,
     message: string,
     path?: string
   ): { text: string; event: ToolEvent } {

@@ -19,7 +19,9 @@ import {
   collectStepsThinking,
   fnResultStep,
   formatUserMessageText,
+  getErrorMessage,
   isAbortError,
+  isRecord,
   mergeMessageUsage,
   parseToolArguments,
 } from "./messageUtils";
@@ -57,8 +59,13 @@ interface OllamaCapabilities {
 interface OllamaStreamResult {
   doneReason?: string;
   steps: StoredStep[];
-  calls: Array<{ id: string; name: string; arguments: Record<string, any> }>;
+  calls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
   usage?: MessageUsage;
+}
+
+interface HttpStatusError extends Error {
+  status?: number;
+  code?: string;
 }
 
 const CAPABILITY_TTL_MS = 5 * 60 * 1000;
@@ -110,12 +117,13 @@ export class OllamaService {
       });
       const next = new Set<string>();
       const nextKeepAlive = new Map<string, boolean>();
-      const rawModels: any[] = Array.isArray(data?.models) ? data.models : [];
+      const rawModels = Array.isArray(data.models) ? data.models : [];
       for (const m of rawModels) {
-        const name = String(m?.name || m?.model || "").trim();
+        if (!isRecord(m)) continue;
+        const name = String(m.name || m.model || "").trim();
         if (!name) continue;
         next.add(name);
-        if (typeof m?.expires_at === "string" && m.expires_at) {
+        if (typeof m.expires_at === "string" && m.expires_at) {
           const expiresStr = m.expires_at;
           if (expiresStr.startsWith("0001-01-01")) {
             nextKeepAlive.set(name, true);
@@ -132,7 +140,7 @@ export class OllamaService {
       this.runningModels = next;
       this.runningModelKeepAlive = nextKeepAlive;
       this.lastReachable = true;
-    } catch (_) {
+    } catch {
       this.runningModels.clear();
       this.runningModelKeepAlive.clear();
     }
@@ -145,15 +153,18 @@ export class OllamaService {
       const data = await requestJson("GET", `${baseUrl}/api/tags`, undefined, {
         timeoutMs: throwOnError ? 8000 : 3000,
       });
-      const rawModels: any[] = Array.isArray(data?.models) ? data.models : [];
+      const rawModels = Array.isArray(data.models) ? data.models : [];
       const mapped: ModelOption[] = [];
       const seen = new Set<string>();
 
       for (const m of rawModels) {
-        const name = String(m?.name || m?.model || "").trim();
+        if (!isRecord(m)) continue;
+        const name = String(m.name || m.model || "").trim();
         if (!name || seen.has(name)) continue;
         seen.add(name);
-        const paramSize = m?.details?.parameter_size ? String(m.details.parameter_size) : "";
+        const details = isRecord(m.details) ? m.details : undefined;
+        const paramSize =
+          details && typeof details.parameter_size === "string" ? details.parameter_size : "";
         mapped.push({
           id: toOllamaModelId(name),
           displayName: paramSize ? `Ollama: ${name} (${paramSize})` : `Ollama: ${name}`,
@@ -178,7 +189,7 @@ export class OllamaService {
     try {
       await requestJson("GET", `${baseUrl}/api/tags`, undefined, { timeoutMs: 1500 });
       return true;
-    } catch (_) {
+    } catch {
       return false;
     }
   }
@@ -228,7 +239,7 @@ export class OllamaService {
         },
         { timeoutMs: 10_000 }
       );
-    } catch (_) {
+    } catch {
       // Ignore if server already offline
     }
 
@@ -264,12 +275,14 @@ export class OllamaService {
         { model: modelName },
         { timeoutMs: 4000, signal }
       );
-      const rawCaps: string[] = Array.isArray(data?.capabilities)
+      const rawCaps: string[] = Array.isArray(data.capabilities)
         ? data.capabilities.map((c: unknown) => String(c).toLowerCase())
         : [];
-      const thinkingValues: string[] | undefined = Array.isArray(data?.thinking?.values)
-        ? data.thinking.values.map((v: unknown) => String(v))
-        : undefined;
+      const thinkingObj = isRecord(data.thinking) ? data.thinking : undefined;
+      const thinkingValues: string[] | undefined =
+        thinkingObj && Array.isArray(thinkingObj.values)
+          ? thinkingObj.values.map((v: unknown) => String(v))
+          : undefined;
 
       let thinkingMode: OllamaCapabilities["thinkingMode"] = "none";
       if (thinkingValues && thinkingValues.length > 0) {
@@ -288,7 +301,7 @@ export class OllamaService {
         supportsTools,
         checkedAt: Date.now(),
       };
-    } catch (_) {
+    } catch {
       // Non-fatal: keep heuristic defaults and rely on 400 fallbacks if needed
     }
 
@@ -335,12 +348,12 @@ export class OllamaService {
     });
 
     try {
-      let resp: any;
+      let resp: Record<string, unknown>;
       try {
         resp = await requestJson("POST", `${baseUrl}/api/chat`, makeBody(true), {
           timeoutMs: 15000,
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (think !== undefined && isThinkUnsupportedError(err)) {
           resp = await requestJson("POST", `${baseUrl}/api/chat`, makeBody(false), {
             timeoutMs: 15000,
@@ -350,13 +363,14 @@ export class OllamaService {
         }
       }
 
-      const rawText = String(resp?.message?.content || "")
+      const msgObj = isRecord(resp.message) ? resp.message : undefined;
+      const rawText = (typeof msgObj?.content === "string" ? msgObj.content : "")
         .replace(/<think>[\s\S]*?<\/think>/gi, "")
         .trim()
         .replace(/^["']|["']$/g, "")
         .replace(/\n/g, " ");
       return rawText.length > 50 ? rawText.slice(0, 50) : rawText;
-    } catch (_) {
+    } catch {
       return "";
     }
   }
@@ -445,7 +459,7 @@ export class OllamaService {
             this.runningModels.delete(modelName);
           }
           return streamRes;
-        } catch (err: any) {
+        } catch (err: unknown) {
           if (signal.aborted || isAbortError(err)) {
             throw err;
           }
@@ -488,7 +502,7 @@ export class OllamaService {
       let res: OllamaStreamResult;
       try {
         res = await runStep(toolsEnabled, assistant.steps || [], step);
-      } catch (e: any) {
+      } catch (e: unknown) {
         if (signal.aborted || isAbortError(e)) {
           break;
         }
@@ -522,7 +536,7 @@ export class OllamaService {
           if (!signal.aborted) {
             emitTerminalNoticeIfNeeded(finalRes, assistant.steps!, maxOutputTokens, cb);
           }
-        } catch (e: any) {
+        } catch (e: unknown) {
           if (!signal.aborted && !isAbortError(e)) {
             throw e;
           }
@@ -533,8 +547,9 @@ export class OllamaService {
       const results: StoredStep[] = [];
       for (const call of res.calls) {
         if (signal.aborted) break;
-        if (call.arguments && (call.arguments as any).__parseError) {
-          const errText = `Error: Invalid JSON arguments for ${call.name}: ${(call.arguments as any).__parseError}.`;
+        const parseError = call.arguments?.__parseError;
+        if (typeof parseError === "string" && parseError) {
+          const errText = `Error: Invalid JSON arguments for ${call.name}: ${parseError}.`;
           const errEvent: ToolEvent = {
             callId: call.id,
             name: call.name,
@@ -569,18 +584,18 @@ export class OllamaService {
     let contentBuf = "";
     let doneReason: string | undefined;
     let usage: MessageUsage | undefined;
-    const calls: Array<{ id: string; name: string; arguments: Record<string, any> }> = [];
+    const calls: Array<{ id: string; name: string; arguments: Record<string, unknown> }> = [];
     const thinkSplitter = new InlineThinkSplitter();
     let callCounter = 0;
 
-    const handleChunk = (chunk: any) => {
-      if (!chunk || typeof chunk !== "object") return;
+    const handleChunk = (chunk: unknown) => {
+      if (!isRecord(chunk)) return;
       if (chunk.error) {
         throw new Error(String(chunk.error));
       }
 
-      const msg = chunk.message;
-      if (msg && typeof msg === "object") {
+      const msg = isRecord(chunk.message) ? chunk.message : undefined;
+      if (msg) {
         if (typeof msg.thinking === "string" && msg.thinking.length > 0) {
           thinkingBuf += msg.thinking;
           cb.onThinking(msg.thinking);
@@ -600,18 +615,19 @@ export class OllamaService {
 
         if (Array.isArray(msg.tool_calls)) {
           for (const tc of msg.tool_calls) {
-            const fn = tc?.function;
+            if (!isRecord(tc)) continue;
+            const fn = isRecord(tc.function) ? tc.function : undefined;
             const name = typeof fn?.name === "string" ? fn.name : "";
             if (!name) continue;
             const rawArgs = fn?.arguments;
-            const args =
+            const args: Record<string, unknown> =
               typeof rawArgs === "string"
                 ? parseToolArguments(rawArgs)
-                : rawArgs && typeof rawArgs === "object"
-                ? (rawArgs as Record<string, any>)
+                : isRecord(rawArgs)
+                ? rawArgs
                 : {};
             const callId =
-              typeof tc?.id === "string" && tc.id
+              typeof tc.id === "string" && tc.id
                 ? tc.id
                 : `ollama_${stepIndex}_${callCounter++}_${Date.now()}`;
             calls.push({ id: callId, name, arguments: args });
@@ -762,14 +778,14 @@ function buildOllamaMessages(
     for (const s of steps) {
       if (!s) continue;
       if (s.type === "thought" && Array.isArray(s.summary)) {
-        for (const part of s.summary as any[]) {
-          if (part?.type === "text" && typeof part.text === "string") {
+        for (const part of s.summary) {
+          if (isRecord(part) && part.type === "text" && typeof part.text === "string") {
             thinkingParts.push(part.text);
           }
         }
       } else if (s.type === "model_output" && Array.isArray(s.content)) {
-        for (const part of s.content as any[]) {
-          if (part?.type === "text" && typeof part.text === "string") {
+        for (const part of s.content) {
+          if (isRecord(part) && part.type === "text" && typeof part.text === "string") {
             textParts.push(part.text);
           }
         }
@@ -785,8 +801,8 @@ function buildOllamaMessages(
       } else if (s.type === "function_result") {
         flushAssistant();
         const resultText = Array.isArray(s.result)
-          ? (s.result as any[])
-              .map((r) => (typeof r?.text === "string" ? r.text : ""))
+          ? s.result
+              .map((r) => (isRecord(r) && typeof r.text === "string" ? r.text : ""))
               .join("\n")
           : String(s.result ?? "");
         messages.push({
@@ -852,26 +868,26 @@ function emitTerminalNoticeIfNeeded(
   }
 }
 
-function isThinkUnsupportedError(err: any): boolean {
-  const status = err?.status;
+function isThinkUnsupportedError(err: unknown): boolean {
+  const status = (err as HttpStatusError | null)?.status;
   if (status !== 400) return false;
-  const msg = String(err?.message || "").toLowerCase();
+  const msg = getErrorMessage(err).toLowerCase();
   return msg.includes("think");
 }
 
-function isToolsUnsupportedError(err: any): boolean {
-  const status = err?.status;
+function isToolsUnsupportedError(err: unknown): boolean {
+  const status = (err as HttpStatusError | null)?.status;
   if (status !== 400) return false;
-  const msg = String(err?.message || "").toLowerCase();
+  const msg = getErrorMessage(err).toLowerCase();
   return msg.includes("tool");
 }
 
-function parseOllamaErrorBody(rawBody: string, statusCode: number): Error {
+function parseOllamaErrorBody(rawBody: string, statusCode: number): HttpStatusError {
   let msg = `Ollama HTTP ${statusCode}`;
   if (rawBody) {
     try {
-      const parsed = JSON.parse(rawBody);
-      if (parsed?.error) {
+      const parsed: unknown = JSON.parse(rawBody);
+      if (isRecord(parsed) && parsed.error) {
         msg = String(parsed.error);
       } else {
         msg = rawBody;
@@ -880,21 +896,21 @@ function parseOllamaErrorBody(rawBody: string, statusCode: number): Error {
       msg = rawBody;
     }
   }
-  const err = new Error(msg);
-  (err as any).status = statusCode;
+  const err: HttpStatusError = new Error(msg);
+  err.status = statusCode;
   return err;
 }
 
-function wrapConnectionError(err: any, urlStr: string): Error {
-  if (isAbortError(err)) return err;
-  const code = err?.code;
+function wrapConnectionError(err: unknown, urlStr: string): Error {
+  if (isAbortError(err)) return err instanceof Error ? err : new Error(getErrorMessage(err));
+  const code = (err as HttpStatusError | null)?.code;
   if (code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "EHOSTUNREACH") {
     const parsed = new URL(urlStr);
     return new Error(
       `Could not connect to Ollama at ${parsed.origin}. Make sure Ollama is running and the URL is correct.`
     );
   }
-  return err instanceof Error ? err : new Error(String(err));
+  return err instanceof Error ? err : new Error(getErrorMessage(err));
 }
 
 function requestJson(
@@ -902,7 +918,7 @@ function requestJson(
   urlStr: string,
   body?: unknown,
   opts: { timeoutMs?: number; signal?: AbortSignal } = {}
-): Promise<any> {
+): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) {
       const abortErr = new Error("Aborted");
@@ -928,12 +944,12 @@ function requestJson(
     }
 
     let settled = false;
-    const finish = (err?: Error, value?: any) => {
+    const finish = (err?: Error, value?: Record<string, unknown>) => {
       if (settled) return;
       settled = true;
       opts.signal?.removeEventListener("abort", onAbort);
       if (err) reject(err);
-      else resolve(value);
+      else resolve(value ?? {});
     };
 
     const req = transport.request(
@@ -958,9 +974,10 @@ function requestJson(
             return;
           }
           try {
-            finish(undefined, raw.trim() ? JSON.parse(raw) : {});
-          } catch (parseErr: any) {
-            finish(new Error(`Invalid JSON from Ollama: ${parseErr.message}`));
+            const parsedJson: unknown = raw.trim() ? JSON.parse(raw) : {};
+            finish(undefined, isRecord(parsedJson) ? parsedJson : {});
+          } catch (parseErr: unknown) {
+            finish(new Error(`Invalid JSON from Ollama: ${getErrorMessage(parseErr)}`));
           }
         });
         res.on("error", (err) => finish(wrapConnectionError(err, urlStr)));
@@ -996,7 +1013,7 @@ function streamNdjson(
   urlStr: string,
   body: Record<string, unknown>,
   signal: AbortSignal,
-  onChunk: (chunk: any) => void
+  onChunk: (chunk: unknown) => void
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
@@ -1065,9 +1082,9 @@ function streamNdjson(
             if (line) {
               try {
                 onChunk(JSON.parse(line));
-              } catch (e: any) {
+              } catch (e: unknown) {
                 req.destroy();
-                finish(e instanceof Error ? e : new Error(String(e)));
+                finish(e instanceof Error ? e : new Error(getErrorMessage(e)));
                 return;
               }
             }
@@ -1081,8 +1098,8 @@ function streamNdjson(
           if (tail) {
             try {
               onChunk(JSON.parse(tail));
-            } catch (e: any) {
-              finish(e instanceof Error ? e : new Error(String(e)));
+            } catch (e: unknown) {
+              finish(e instanceof Error ? e : new Error(getErrorMessage(e)));
               return;
             }
           }

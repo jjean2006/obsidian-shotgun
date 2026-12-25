@@ -13,9 +13,11 @@ import {
   Conversation,
   ModelOption,
   QuotedContext,
+  ThinkingLevel,
 } from "./types";
 import { DEFAULT_SETTINGS, ShotgunSettingTab } from "./settings";
 import { GeminiService } from "./services/geminiService";
+import { getErrorMessage, isRecord } from "./services/messageUtils";
 import { VaultConversationService } from "./services/vaultConversationService";
 import {
   ShotgunChatPanel,
@@ -37,19 +39,6 @@ export default class ShotgunPlugin extends Plugin {
 
   async onload() {
     await this.loadSettings();
-
-    // Migrate legacy plaintext API key to Obsidian's encrypted SecretStorage if present
-    if (this.settings.apiKey && this.app.secretStorage) {
-      const secretId = this.settings.apiKeySecretId || "gemini-api-key";
-      try {
-        this.app.secretStorage.setSecret(secretId, this.settings.apiKey);
-        this.settings.apiKeySecretId = secretId;
-        delete this.settings.apiKey;
-        await this.saveSettings();
-      } catch (err) {
-        console.warn("Failed to migrate API key to Obsidian SecretStorage:", err);
-      }
-    }
 
     // Initialize Services
     this.geminiService = new GeminiService(this.settings, () => this.getApiKey(), this.app);
@@ -261,23 +250,48 @@ export default class ShotgunPlugin extends Plugin {
   }
 
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
-    const s = this.settings as any;
-    if (s.reasoningEffort && !s.thinkingLevel) {
-      s.thinkingLevel = s.reasoningEffort === "off" ? "minimal" : s.reasoningEffort;
+    const raw: unknown = await this.loadData();
+    const rawRecord: Record<string, unknown> = isRecord(raw) ? { ...raw } : {};
+
+    let migrated = false;
+    if (typeof rawRecord.apiKey === "string" && rawRecord.apiKey && this.app.secretStorage) {
+      const secretId =
+        typeof rawRecord.apiKeySecretId === "string" && rawRecord.apiKeySecretId
+          ? rawRecord.apiKeySecretId
+          : "gemini-api-key";
+      try {
+        this.app.secretStorage.setSecret(secretId, rawRecord.apiKey);
+        rawRecord.apiKeySecretId = secretId;
+        delete rawRecord.apiKey;
+        migrated = true;
+      } catch (err) {
+        console.warn("Failed to migrate API key to Obsidian SecretStorage:", err);
+      }
     }
-    delete s.reasoningEffort;
-    delete s.agentEnabled;
-    if (typeof s.agentMaxSteps === "number" && s.maxToolSteps === undefined) {
-      s.maxToolSteps = s.agentMaxSteps;
+
+    if (typeof rawRecord.reasoningEffort === "string" && !rawRecord.thinkingLevel) {
+      const effort = rawRecord.reasoningEffort === "off" ? "minimal" : rawRecord.reasoningEffort;
+      if (effort === "minimal" || effort === "low" || effort === "medium" || effort === "high") {
+        rawRecord.thinkingLevel = effort as ThinkingLevel;
+      }
     }
-    delete s.agentMaxSteps;
-    if (s.maxTokens === 8192 && !s.maxTokensMigrated) {
-      s.maxTokens = 32768;
-      s.maxTokensMigrated = true;
+    delete rawRecord.reasoningEffort;
+    delete rawRecord.agentEnabled;
+    if (typeof rawRecord.agentMaxSteps === "number" && rawRecord.maxToolSteps === undefined) {
+      rawRecord.maxToolSteps = rawRecord.agentMaxSteps;
     }
-    if (!s.vaultSavePath) {
-      s.vaultSavePath = "Shotgun/Conversations";
+    delete rawRecord.agentMaxSteps;
+    if (rawRecord.maxTokens === 8192 && !rawRecord.maxTokensMigrated) {
+      rawRecord.maxTokens = 32768;
+      rawRecord.maxTokensMigrated = true;
+    }
+    if (!rawRecord.vaultSavePath) {
+      rawRecord.vaultSavePath = "Shotgun/Conversations";
+    }
+
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, rawRecord as Partial<ShotgunPluginSettings>);
+    if (migrated) {
+      await this.saveData(this.settings);
     }
   }
 
@@ -291,7 +305,7 @@ export default class ShotgunPlugin extends Plugin {
     if (this.app.secretStorage && this.settings.apiKeySecretId) {
       return this.app.secretStorage.getSecret(this.settings.apiKeySecretId) || "";
     }
-    return this.settings.apiKey || "";
+    return "";
   }
 
   /**
@@ -321,12 +335,12 @@ export default class ShotgunPlugin extends Plugin {
         new Notice(`Loaded ${models.length} models for your API key!`);
       }
       return models;
-    } catch (err: any) {
+    } catch (err: unknown) {
       this.forEachChatView((chatView) => {
         chatView.onApiKeyOrModelsUpdated();
       });
       if (showNotice) {
-        new Notice(`Failed to load models: ${err.message}`);
+        new Notice(`Failed to load models: ${getErrorMessage(err)}`);
       }
       return this.geminiService.getAvailableModels();
     }
@@ -361,12 +375,12 @@ export default class ShotgunPlugin extends Plugin {
         }
       }
       return models;
-    } catch (err: any) {
+    } catch (err: unknown) {
       this.forEachChatView((chatView) => {
         chatView.onApiKeyOrModelsUpdated();
       });
       if (showNotice) {
-        new Notice(`Failed to load Ollama models: ${err.message}`);
+        new Notice(`Failed to load Ollama models: ${getErrorMessage(err)}`);
       }
       return this.settings.cachedOllamaModels || [];
     }
@@ -381,11 +395,11 @@ export default class ShotgunPlugin extends Plugin {
         chatView.onApiKeyOrModelsUpdated();
       });
       new Notice(`Started Ollama model: ${modelId}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       this.forEachChatView((chatView) => {
         chatView.onApiKeyOrModelsUpdated();
       });
-      new Notice(`Failed to start Ollama model: ${err?.message || String(err)}`);
+      new Notice(`Failed to start Ollama model: ${getErrorMessage(err)}`);
     }
   }
 
@@ -396,11 +410,11 @@ export default class ShotgunPlugin extends Plugin {
         chatView.onApiKeyOrModelsUpdated();
       });
       new Notice(`Stopped Ollama model: ${modelId}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       this.forEachChatView((chatView) => {
         chatView.onApiKeyOrModelsUpdated();
       });
-      new Notice(`Failed to stop Ollama model: ${err?.message || String(err)}`);
+      new Notice(`Failed to stop Ollama model: ${getErrorMessage(err)}`);
     }
   }
 
@@ -435,22 +449,24 @@ export default class ShotgunPlugin extends Plugin {
         }
       }
       return models;
-    } catch (err: any) {
+    } catch (err: unknown) {
       this.forEachChatView((chatView) => {
         chatView.onApiKeyOrModelsUpdated();
       });
       if (showNotice) {
-        new Notice(`Failed to load llama.cpp models: ${err.message}`);
+        new Notice(`Failed to load llama.cpp models: ${getErrorMessage(err)}`);
       }
       return this.settings.cachedLlamaCppModels || [];
     }
   }
 
   openPluginSettings() {
-    const setting = (this.app as any).setting;
-    if (setting) {
-      setting.open();
-      setting.openTabById(this.manifest.id);
+    const appWithSetting = this.app as unknown as {
+      setting?: { open(): void; openTabById(id: string): void };
+    };
+    if (appWithSetting.setting) {
+      appWithSetting.setting.open();
+      appWithSetting.setting.openTabById(this.manifest.id);
     }
   }
 

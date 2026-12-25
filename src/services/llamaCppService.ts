@@ -19,7 +19,9 @@ import {
   collectStepsThinking,
   fnResultStep,
   formatUserMessageText,
+  getErrorMessage,
   isAbortError,
+  isRecord,
   mergeMessageUsage,
   parseToolArguments,
 } from "./messageUtils";
@@ -60,8 +62,13 @@ export function normalizeLlamaCppBaseUrl(url?: string): string {
 interface LlamaCppStreamResult {
   finishReason?: string;
   steps: StoredStep[];
-  calls: Array<{ id: string; name: string; arguments: Record<string, any> }>;
+  calls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
   usage?: MessageUsage;
+}
+
+interface HttpStatusError extends Error {
+  status?: number;
+  code?: string;
 }
 
 export class LlamaCppService {
@@ -94,16 +101,17 @@ export class LlamaCppService {
         headers,
       });
 
-      const rawModels: any[] = Array.isArray(data?.data)
+      const rawModels = Array.isArray(data.data)
         ? data.data
-        : Array.isArray(data?.models)
+        : Array.isArray(data.models)
         ? data.models
         : [];
       const mapped: ModelOption[] = [];
       const seen = new Set<string>();
 
       for (const m of rawModels) {
-        const id = String(m?.id || m?.name || m?.model || "").trim();
+        if (!isRecord(m)) continue;
+        const id = String(m.id || m.name || m.model || "").trim();
         if (!id || seen.has(id)) continue;
         seen.add(id);
         const shortName = formatLlamaCppModelName(id);
@@ -121,7 +129,7 @@ export class LlamaCppService {
             timeoutMs: 2500,
             headers,
           });
-          const fallbackId = String(props?.model_alias || props?.model_path || "").trim();
+          const fallbackId = String(props.model_alias || props.model_path || "").trim();
           if (fallbackId) {
             const shortName = formatLlamaCppModelName(fallbackId);
             mapped.push({
@@ -131,7 +139,7 @@ export class LlamaCppService {
               provider: "llamacpp",
             });
           }
-        } catch (_) {
+        } catch {
           // /props is optional if /v1/models succeeded
         }
       }
@@ -166,7 +174,7 @@ export class LlamaCppService {
         temperature: 0.3,
       };
 
-      let resp: any;
+      let resp: Record<string, unknown>;
       try {
         resp = await requestJson(
           "POST",
@@ -174,7 +182,7 @@ export class LlamaCppService {
           { ...baseBody, chat_template_kwargs: { enable_thinking: false } },
           { timeoutMs: 15000, headers }
         );
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (isChatTemplateKwargsUnsupportedError(err)) {
           resp = await requestJson("POST", `${baseUrl}/v1/chat/completions`, baseBody, {
             timeoutMs: 15000,
@@ -185,13 +193,15 @@ export class LlamaCppService {
         }
       }
 
-      const rawText = String(resp?.choices?.[0]?.message?.content || "")
+      const firstChoice = Array.isArray(resp.choices) && isRecord(resp.choices[0]) ? resp.choices[0] : undefined;
+      const firstMsg = firstChoice && isRecord(firstChoice.message) ? firstChoice.message : undefined;
+      const rawText = (typeof firstMsg?.content === "string" ? firstMsg.content : "")
         .replace(/<think>[\s\S]*?<\/think>/gi, "")
         .trim()
         .replace(/^["']|["']$/g, "")
         .replace(/\n/g, " ");
       return rawText.length > 50 ? rawText.slice(0, 50) : rawText;
-    } catch (_) {
+    } catch {
       return "";
     }
   }
@@ -266,7 +276,7 @@ export class LlamaCppService {
           );
           this.lastReachable = true;
           return streamRes;
-        } catch (err: any) {
+        } catch (err: unknown) {
           if (signal.aborted || isAbortError(err)) {
             throw err;
           }
@@ -304,7 +314,7 @@ export class LlamaCppService {
       let res: LlamaCppStreamResult;
       try {
         res = await runStep(toolsEnabled, assistant.steps || [], step);
-      } catch (e: any) {
+      } catch (e: unknown) {
         if (signal.aborted || isAbortError(e)) {
           break;
         }
@@ -344,7 +354,7 @@ export class LlamaCppService {
               modelName
             );
           }
-        } catch (e: any) {
+        } catch (e: unknown) {
           if (!signal.aborted && !isAbortError(e)) {
             throw e;
           }
@@ -355,8 +365,9 @@ export class LlamaCppService {
       const results: StoredStep[] = [];
       for (const call of res.calls) {
         if (signal.aborted) break;
-        if (call.arguments && (call.arguments as any).__parseError) {
-          const errText = `Error: Invalid JSON arguments for ${call.name}: ${(call.arguments as any).__parseError}.`;
+        const parseError = call.arguments?.__parseError;
+        if (typeof parseError === "string" && parseError) {
+          const errText = `Error: Invalid JSON arguments for ${call.name}: ${parseError}.`;
           const errEvent: ToolEvent = {
             callId: call.id,
             name: call.name,
@@ -420,17 +431,20 @@ export class LlamaCppService {
       body,
       signal,
       this.getAuthHeaders(),
-      (chunk) => {
-        if (chunk?.error) {
+      (chunk: unknown) => {
+        if (!isRecord(chunk)) return;
+        if (chunk.error) {
           const errMsg =
             typeof chunk.error === "string"
               ? chunk.error
-              : chunk.error?.message || JSON.stringify(chunk.error);
+              : isRecord(chunk.error) && typeof chunk.error.message === "string"
+              ? chunk.error.message
+              : JSON.stringify(chunk.error);
           throw new Error(`llama.cpp error: ${errMsg}`);
         }
 
-        const choice = chunk?.choices?.[0];
-        const delta = choice?.delta;
+        const choice = Array.isArray(chunk.choices) && isRecord(chunk.choices[0]) ? chunk.choices[0] : undefined;
+        const delta = choice && isRecord(choice.delta) ? choice.delta : undefined;
 
         if (delta) {
           const reasoningChunk =
@@ -466,23 +480,26 @@ export class LlamaCppService {
 
           if (Array.isArray(delta.tool_calls)) {
             for (const tc of delta.tool_calls) {
-              const idx = typeof tc?.index === "number" ? tc.index : 0;
+              if (!isRecord(tc)) continue;
+              const idx = typeof tc.index === "number" ? tc.index : 0;
+              const tcId = typeof tc.id === "string" ? tc.id : "";
               let entry = toolCallMap.get(idx);
               if (!entry) {
                 entry = {
-                  id: tc?.id || `llamacpp_call_${stepIndex}_${idx}`,
+                  id: tcId || `llamacpp_call_${stepIndex}_${idx}`,
                   name: "",
                   argsRaw: "",
                 };
                 toolCallMap.set(idx, entry);
-              } else if (tc?.id && !entry.id.startsWith("call_")) {
-                entry.id = tc.id;
+              } else if (tcId && !entry.id.startsWith("call_")) {
+                entry.id = tcId;
               }
-              if (typeof tc?.function?.name === "string" && tc.function.name) {
-                entry.name += tc.function.name;
+              const fn = isRecord(tc.function) ? tc.function : undefined;
+              if (typeof fn?.name === "string" && fn.name) {
+                entry.name += fn.name;
               }
-              if (typeof tc?.function?.arguments === "string" && tc.function.arguments) {
-                entry.argsRaw += tc.function.arguments;
+              if (typeof fn?.arguments === "string" && fn.arguments) {
+                entry.argsRaw += fn.arguments;
               }
             }
           }
@@ -492,18 +509,20 @@ export class LlamaCppService {
           finishReason = String(choice.finish_reason);
         }
 
-        if (chunk?.usage) {
+        if (isRecord(chunk.usage)) {
           const inputTokens = Number(chunk.usage.prompt_tokens || 0);
           const outputTokens = Number(chunk.usage.completion_tokens || 0);
           const totalTokens = Number(
             chunk.usage.total_tokens || inputTokens + outputTokens
           );
-          const thoughtTokens = Number(
-            chunk.usage.completion_tokens_details?.reasoning_tokens || 0
-          );
-          const cachedTokens = Number(
-            chunk.usage.prompt_tokens_details?.cached_tokens || 0
-          );
+          const completionDetails = isRecord(chunk.usage.completion_tokens_details)
+            ? chunk.usage.completion_tokens_details
+            : undefined;
+          const promptDetails = isRecord(chunk.usage.prompt_tokens_details)
+            ? chunk.usage.prompt_tokens_details
+            : undefined;
+          const thoughtTokens = Number(completionDetails?.reasoning_tokens || 0);
+          const cachedTokens = Number(promptDetails?.cached_tokens || 0);
           if (inputTokens > 0 || outputTokens > 0 || totalTokens > 0) {
             usage = {
               inputTokens,
@@ -535,7 +554,7 @@ export class LlamaCppService {
       });
     }
 
-    const calls: Array<{ id: string; name: string; arguments: Record<string, any> }> = [];
+    const calls: Array<{ id: string; name: string; arguments: Record<string, unknown> }> = [];
     const sortedEntries = Array.from(toolCallMap.entries())
       .sort((a, b) => a[0] - b[0])
       .map(([, v]) => v);
@@ -619,8 +638,8 @@ function buildOpenAiMessages(
     for (const s of steps) {
       if (!s) continue;
       if (s.type === "model_output" && Array.isArray(s.content)) {
-        for (const part of s.content as any[]) {
-          if (part?.type === "text" && typeof part.text === "string") {
+        for (const part of s.content) {
+          if (isRecord(part) && part.type === "text" && typeof part.text === "string") {
             textParts.push(part.text);
           }
         }
@@ -642,8 +661,8 @@ function buildOpenAiMessages(
       } else if (s.type === "function_result") {
         flushAssistant();
         const resultText = Array.isArray(s.result)
-          ? (s.result as any[])
-              .map((r) => (typeof r?.text === "string" ? r.text : ""))
+          ? s.result
+              .map((r) => (isRecord(r) && typeof r.text === "string" ? r.text : ""))
               .join("\n")
           : String(s.result ?? "");
         messages.push({
@@ -711,34 +730,34 @@ function emitTerminalNoticeIfNeeded(
   }
 }
 
-function isChatTemplateKwargsUnsupportedError(err: any): boolean {
-  const status = err?.status;
+function isChatTemplateKwargsUnsupportedError(err: unknown): boolean {
+  const status = (err as HttpStatusError | null)?.status;
   if (status !== 400 && status !== 422) return false;
-  const msg = String(err?.message || "").toLowerCase();
+  const msg = getErrorMessage(err).toLowerCase();
   return msg.includes("chat_template_kwargs") || msg.includes("enable_thinking");
 }
 
-function isToolsUnsupportedError(err: any): boolean {
-  const status = err?.status;
+function isToolsUnsupportedError(err: unknown): boolean {
+  const status = (err as HttpStatusError | null)?.status;
   if (status !== 400 && status !== 422 && status !== 500) return false;
-  const msg = String(err?.message || "").toLowerCase();
+  const msg = getErrorMessage(err).toLowerCase();
   return msg.includes("tool") || msg.includes("jinja");
 }
 
-function parseLlamaCppErrorBody(rawBody: string, statusCode: number): Error {
+function parseLlamaCppErrorBody(rawBody: string, statusCode: number): HttpStatusError {
   let msg = `llama.cpp HTTP ${statusCode}`;
   if (rawBody) {
     try {
-      const parsed = JSON.parse(rawBody);
-      if (parsed?.error) {
+      const parsed: unknown = JSON.parse(rawBody);
+      if (isRecord(parsed) && parsed.error) {
         if (typeof parsed.error === "string") {
           msg = parsed.error;
-        } else if (parsed.error?.message) {
-          msg = String(parsed.error.message);
+        } else if (isRecord(parsed.error) && typeof parsed.error.message === "string") {
+          msg = parsed.error.message;
         } else {
           msg = JSON.stringify(parsed.error);
         }
-      } else if (parsed?.message) {
+      } else if (isRecord(parsed) && parsed.message) {
         msg = String(parsed.message);
       } else {
         msg = rawBody.slice(0, 300);
@@ -747,14 +766,14 @@ function parseLlamaCppErrorBody(rawBody: string, statusCode: number): Error {
       msg = rawBody.slice(0, 300);
     }
   }
-  const err = new Error(msg) as Error & { status?: number };
+  const err: HttpStatusError = new Error(msg);
   err.status = statusCode;
   return err;
 }
 
-function wrapConnectionError(err: any, urlStr: string): Error {
-  if (err?.name === "AbortError") return err;
-  const code = err?.code;
+function wrapConnectionError(err: unknown, urlStr: string): Error {
+  if (isAbortError(err)) return err instanceof Error ? err : new Error(getErrorMessage(err));
+  const code = (err as HttpStatusError | null)?.code;
   if (code === "ECONNREFUSED") {
     return new Error(
       `Cannot connect to llama.cpp server at ${urlStr}. Make sure llama-server is running.`
@@ -763,7 +782,7 @@ function wrapConnectionError(err: any, urlStr: string): Error {
   if (code === "ENOTFOUND") {
     return new Error(`llama.cpp server host not found: ${urlStr}`);
   }
-  return err instanceof Error ? err : new Error(String(err));
+  return err instanceof Error ? err : new Error(getErrorMessage(err));
 }
 
 function requestJson(
@@ -775,7 +794,7 @@ function requestJson(
     signal?: AbortSignal;
     headers?: Record<string, string>;
   } = {}
-): Promise<any> {
+): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) {
       const abortErr = new Error("Aborted");
@@ -796,12 +815,12 @@ function requestJson(
     const payload = body !== undefined ? JSON.stringify(body) : undefined;
     let settled = false;
 
-    const finish = (err?: Error, data?: any) => {
+    const finish = (err?: Error, data?: Record<string, unknown>) => {
       if (settled) return;
       settled = true;
       opts.signal?.removeEventListener("abort", onAbort);
       if (err) reject(err);
-      else resolve(data);
+      else resolve(data ?? {});
     };
 
     const headers: Record<string, string | number> = {
@@ -834,9 +853,10 @@ function requestJson(
             return;
           }
           try {
-            finish(undefined, raw.trim() ? JSON.parse(raw) : {});
-          } catch (parseErr: any) {
-            finish(new Error(`Invalid JSON from llama.cpp server: ${parseErr.message}`));
+            const parsedJson: unknown = raw.trim() ? JSON.parse(raw) : {};
+            finish(undefined, isRecord(parsedJson) ? parsedJson : {});
+          } catch (parseErr: unknown) {
+            finish(new Error(`Invalid JSON from llama.cpp server: ${getErrorMessage(parseErr)}`));
           }
         });
         res.on("error", (err) => finish(wrapConnectionError(err, urlStr)));
@@ -875,7 +895,7 @@ function streamSse(
   body: Record<string, unknown>,
   signal: AbortSignal,
   extraHeaders: Record<string, string>,
-  onChunk: (chunk: any) => void
+  onChunk: (chunk: unknown) => void
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
@@ -944,9 +964,9 @@ function streamSse(
             if (!dataStr || dataStr === "[DONE]") return true;
             try {
               onChunk(JSON.parse(dataStr));
-            } catch (e: any) {
+            } catch (e: unknown) {
               req.destroy();
-              finish(e instanceof Error ? e : new Error(String(e)));
+              finish(e instanceof Error ? e : new Error(getErrorMessage(e)));
               return false;
             }
           }

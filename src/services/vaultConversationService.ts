@@ -214,18 +214,20 @@ tags:
   private parseVaultMarkdown(
     file: TFile,
     content: string,
-    frontmatter?: Record<string, any>
+    frontmatter?: Record<string, unknown>
   ): Conversation | null {
     const title =
-      frontmatter?.title ||
+      (typeof frontmatter?.title === "string" && frontmatter.title) ||
       file.basename.replace(/_\d{4}-\d{2}-\d{2}$/, "");
 
-    const createdAt = frontmatter?.created_at
-      ? new Date(frontmatter.created_at).getTime()
-      : file.stat.ctime;
-    const updatedAt = frontmatter?.updated_at
-      ? new Date(frontmatter.updated_at).getTime()
-      : file.stat.mtime;
+    const createdAt =
+      typeof frontmatter?.created_at === "string" || typeof frontmatter?.created_at === "number"
+        ? new Date(frontmatter.created_at).getTime()
+        : file.stat.ctime;
+    const updatedAt =
+      typeof frontmatter?.updated_at === "string" || typeof frontmatter?.updated_at === "number"
+        ? new Date(frontmatter.updated_at).getTime()
+        : file.stat.mtime;
 
     // Simple turn parsing from ### 👤 User and ### 🤖 ...
     const messages: ChatMessage[] = [];
@@ -308,13 +310,25 @@ tags:
         : frontmatter?.scope === "note"
         ? "note"
         : "global";
-    const associatedNotePath = frontmatter?.associated_note_path || undefined;
-    const associatedNoteTitle = frontmatter?.associated_note_title || undefined;
-    const targetPaths = Array.isArray(frontmatter?.target_paths) ? frontmatter.target_paths : undefined;
-    const targetFolders = Array.isArray(frontmatter?.target_folders) ? frontmatter.target_folders : undefined;
+    const associatedNotePath =
+      typeof frontmatter?.associated_note_path === "string" && frontmatter.associated_note_path
+        ? frontmatter.associated_note_path
+        : undefined;
+    const associatedNoteTitle =
+      typeof frontmatter?.associated_note_title === "string" && frontmatter.associated_note_title
+        ? frontmatter.associated_note_title
+        : undefined;
+    const targetPaths = Array.isArray(frontmatter?.target_paths)
+      ? frontmatter.target_paths.filter((p): p is string => typeof p === "string")
+      : undefined;
+    const targetFolders = Array.isArray(frontmatter?.target_folders)
+      ? frontmatter.target_folders.filter((p): p is string => typeof p === "string")
+      : undefined;
 
     return {
-      id: frontmatter?.conversation_id || file.path,
+      id:
+        (typeof frontmatter?.conversation_id === "string" && frontmatter.conversation_id) ||
+        file.path,
       title,
       createdAt,
       updatedAt,

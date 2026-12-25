@@ -1,6 +1,7 @@
-import { App, Keymap, Menu, Modal, Notice, setIcon } from "obsidian";
+import { App, Keymap, Menu, Modal, Notice, TFile, setIcon } from "obsidian";
 import type ShotgunPlugin from "../main";
 import { Conversation } from "../types";
+import { getErrorMessage } from "../services/messageUtils";
 
 export class ConversationBrowserModal extends Modal {
   private plugin: ShotgunPlugin;
@@ -199,8 +200,8 @@ export class ConversationBrowserModal extends Modal {
 
       this.populateScopeFilter();
       this.applyFilter();
-    } catch (err: any) {
-      new Notice(`Error loading conversations: ${err.message}`);
+    } catch (err: unknown) {
+      new Notice(`Error loading conversations: ${getErrorMessage(err)}`);
     }
   }
 
@@ -381,9 +382,9 @@ export class ConversationBrowserModal extends Modal {
         });
         openFileBtn.onclick = async () => {
           const file = this.app.vault.getAbstractFileByPath(conv.filePath!);
-          if (file) {
+          if (file instanceof TFile) {
             const leaf = this.app.workspace.getLeaf(false);
-            await leaf.openFile(file as any);
+            await leaf.openFile(file);
             this.close();
           }
         };

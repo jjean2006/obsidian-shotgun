@@ -93,8 +93,6 @@ export interface ModelSystemPromptConfig {
 
 export interface ShotgunPluginSettings {
   apiKeySecretId: string;
-  /** @deprecated Legacy plaintext key, migrated automatically to Obsidian SecretStorage */
-  apiKey?: string;
   model: string;
   customModel: string;
   cachedModels: ModelOption[];

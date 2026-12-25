@@ -19,7 +19,9 @@ import {
   collectStepsThinking,
   fnResultStep,
   formatUserMessageText,
+  getErrorMessage,
   isAbortError,
+  isRecord,
   mergeMessageUsage,
   modelOutputStep,
   parseToolArguments,
@@ -31,8 +33,53 @@ interface StreamResult {
   id?: string;
   status?: string;
   steps: StoredStep[];
-  calls: Array<{ id: string; name: string; arguments: Record<string, any> }>;
+  calls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
   usage?: MessageUsage;
+}
+
+interface InteractionDelta {
+  type?: string;
+  text?: string;
+  content?: string | { text?: string };
+  summary?: string;
+  signature?: string;
+  arguments?: unknown;
+  result?: unknown;
+  is_error?: boolean;
+}
+
+interface InteractionStreamEvent {
+  event_type?: string;
+  interaction?: {
+    id?: string;
+    status?: string;
+    steps?: StoredStep[];
+    usage?: unknown;
+  };
+  interaction_id?: string;
+  status?: string;
+  usage?: unknown;
+  step_usage?: unknown;
+  index?: number;
+  step?: StoredStep;
+  delta?: InteractionDelta;
+  error?: { message?: string };
+}
+
+interface InteractionResponse {
+  output_text?: string;
+  steps?: StoredStep[];
+}
+
+interface InteractionsClient {
+  create(
+    params: Record<string, unknown> & { stream: false },
+    options?: { fetchOptions?: { signal?: AbortSignal } }
+  ): Promise<InteractionResponse>;
+  create(
+    params: Record<string, unknown>,
+    options?: { fetchOptions?: { signal?: AbortSignal } }
+  ): Promise<AsyncIterable<InteractionStreamEvent>>;
 }
 
 const NO_MINIMAL_PATTERNS = [
@@ -92,7 +139,7 @@ export class GeminiService {
     if (this.getApiKeyFn) {
       return this.getApiKeyFn();
     }
-    return this.settings.apiKey || "";
+    return "";
   }
 
   private ai(): GoogleGenAI {
@@ -252,8 +299,12 @@ export class GeminiService {
       for await (const m of pager) {
         const name = m.name || "";
         const displayName = m.displayName || name.replace(/^models\//, "");
+        const modelMeta = m as unknown as {
+          supportedActions?: string[];
+          supportedGenerationMethods?: string[];
+        };
         const actions: string[] =
-          (m as any).supportedActions || (m as any).supportedGenerationMethods || [];
+          modelMeta.supportedActions || modelMeta.supportedGenerationMethods || [];
         if (actions.length > 0 && !actions.includes("generateContent")) {
           continue;
         }
@@ -384,8 +435,9 @@ export class GeminiService {
         cb.onStatus(step === 0 ? "Thinking…" : `Thinking (step ${step + 1})…`);
 
         let res: StreamResult;
+        const interactions = client.interactions as unknown as InteractionsClient;
         try {
-          const stream = await (client.interactions as any).create(
+          const stream = await interactions.create(
             {
               ...base,
               input,
@@ -394,7 +446,7 @@ export class GeminiService {
             { fetchOptions: { signal } }
           );
           res = await this.consumeStream(stream, cb, signal);
-        } catch (e: any) {
+        } catch (e: unknown) {
           if (signal.aborted || isAbortError(e)) {
             break;
           }
@@ -442,7 +494,7 @@ export class GeminiService {
           input = stateful ? stopped : this.buildHistory(conv, userStep, assistant.steps);
           prevId = stateful ? res.id : undefined;
           cb.onStatus("Step limit reached — summarizing…");
-          const finalStream = await (client.interactions as any).create(
+          const finalStream = await interactions.create(
             {
               ...base,
               tools: undefined,
@@ -472,12 +524,13 @@ export class GeminiService {
         const results: StoredStep[] = [];
         for (const call of res.calls) {
           if (signal.aborted) break;
-          if (call.arguments && (call.arguments as any).__parseError) {
+          const parseError = call.arguments?.__parseError;
+          if (typeof parseError === "string" && parseError) {
             const truncationHint =
               res.status === "incomplete"
                 ? ` Output hit max_output_tokens (${maxOutputTokens}); split large edits into smaller calls.`
                 : "";
-            const errText = `Error: Invalid JSON arguments for ${call.name}: ${(call.arguments as any).__parseError}.${truncationHint}`;
+            const errText = `Error: Invalid JSON arguments for ${call.name}: ${parseError}.${truncationHint}`;
             const errEvent: ToolEvent = {
               callId: call.id,
               name: call.name,
@@ -516,7 +569,7 @@ export class GeminiService {
   }
 
   private async consumeStream(
-    stream: AsyncIterable<any>,
+    stream: AsyncIterable<InteractionStreamEvent>,
     cb: ChatCallbacks,
     signal: AbortSignal
   ): Promise<StreamResult> {
@@ -556,19 +609,19 @@ export class GeminiService {
         } else if (eventType === "step.start") {
           const idx = typeof event.index === "number" ? event.index : stepsByIndex.size;
           const initial: StoredStep = event.step
-            ? JSON.parse(JSON.stringify(event.step))
+            ? (JSON.parse(JSON.stringify(event.step)) as StoredStep)
             : { type: "model_output", content: [] };
 
           if (initial.type === "model_output" && Array.isArray(initial.content)) {
-            for (const c of initial.content as any[]) {
-              if (c?.type === "text" && typeof c.text === "string" && c.text.length > 0) {
+            for (const c of initial.content) {
+              if (isRecord(c) && c.type === "text" && typeof c.text === "string" && c.text.length > 0) {
                 emittedTextLen += c.text.length;
                 cb.onContent(c.text);
               }
             }
           } else if (initial.type === "thought" && Array.isArray(initial.summary)) {
-            for (const s of initial.summary as any[]) {
-              const t = typeof s === "string" ? s : s?.text ?? "";
+            for (const s of initial.summary) {
+              const t = typeof s === "string" ? s : isRecord(s) && typeof s.text === "string" ? s.text : "";
               if (t) {
                 emittedThinkingLen += t.length;
                 cb.onThinking(t);
@@ -684,7 +737,7 @@ export class GeminiService {
           throw new Error(msg);
         }
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (!signal.aborted && !isAbortError(e)) {
         throw e;
       }
@@ -716,13 +769,13 @@ export class GeminiService {
       }
     }
 
-    const calls: Array<{ id: string; name: string; arguments: Record<string, any> }> = [];
+    const calls: Array<{ id: string; name: string; arguments: Record<string, unknown> }> = [];
     for (const s of finalSteps) {
       if (s && s.type === "function_call") {
         calls.push({
           id: String(s.id || ""),
           name: String(s.name || ""),
-          arguments: (s.arguments as Record<string, any>) ?? {},
+          arguments: isRecord(s.arguments) ? s.arguments : {},
         });
       }
     }
@@ -915,7 +968,8 @@ Rules:
     if (!this.resolveApiKey()) return "";
 
     try {
-      const resp = await (this.ai().interactions as any).create({
+      const interactions = this.ai().interactions as unknown as InteractionsClient;
+      const resp = await interactions.create({
         model: "gemini-3.5-flash-lite",
         stream: false,
         store: false,
@@ -936,7 +990,7 @@ Rules:
         .replace(/^["']|["']$/g, "")
         .replace(/\n/g, " ");
       return clean.length > 50 ? clean.slice(0, 50) : clean;
-    } catch (_) {
+    } catch {
       return "";
     }
   }
@@ -968,7 +1022,7 @@ function appendSummaryToThought(step: StoredStep, chunk: string) {
   }
 }
 
-function extractThoughtDeltaText(delta: any): string {
+function extractThoughtDeltaText(delta: InteractionDelta): string {
   if (typeof delta.content === "string") return delta.content;
   if (delta.content && typeof delta.content.text === "string") return delta.content.text;
   if (typeof delta.text === "string") return delta.text;
@@ -976,10 +1030,12 @@ function extractThoughtDeltaText(delta: any): string {
   return "";
 }
 
-function isMissingInteractionError(e: any): boolean {
-  const status = e?.status ?? e?.statusCode ?? e?.httpStatus;
-  if (status === 404) return true;
-  const msg = String(e?.message || "").toLowerCase();
+function isMissingInteractionError(e: unknown): boolean {
+  if (isRecord(e)) {
+    const status = e.status ?? e.statusCode ?? e.httpStatus;
+    if (status === 404) return true;
+  }
+  const msg = getErrorMessage(e).toLowerCase();
   return msg.includes("404") || msg.includes("not found") || msg.includes("interaction");
 }
 
@@ -1031,7 +1087,7 @@ function emitBuiltInToolEvents(
       const callId = typeof s.id === "string" && s.id ? s.id : `url_context_${i}`;
       const args = (s.arguments as Record<string, unknown>) ?? {};
       const resultStep = resultsByCallId.get(callId);
-      const resultItems = Array.isArray(resultStep?.result) ? (resultStep.result as any[]) : [];
+      const resultItems = Array.isArray(resultStep?.result) ? resultStep.result : [];
       const argUrls = Array.isArray(args.urls)
         ? args.urls.filter((u): u is string => typeof u === "string" && u.trim().length > 0)
         : [];
@@ -1039,10 +1095,11 @@ function emitBuiltInToolEvents(
         argUrls.length > 0
           ? argUrls
           : resultItems
-              .map((r) => (typeof r?.url === "string" ? r.url : ""))
+              .map((r) => (isRecord(r) && typeof r.url === "string" ? r.url : ""))
               .filter(Boolean);
       const failedItems = resultItems.filter(
-        (r) => r?.status && r.status !== "success"
+        (r): r is Record<string, unknown> & { status: string } =>
+          isRecord(r) && typeof r.status === "string" && r.status !== "success"
       );
       const isError = Boolean(resultStep?.is_error) || (resultItems.length > 0 && failedItems.length === resultItems.length);
       const suffix =
@@ -1072,10 +1129,10 @@ function emitMissingUrlCitations(steps: StoredStep[], cb: ChatCallbacks) {
 
   for (const s of steps) {
     if (s?.type !== "model_output" || !Array.isArray(s.content)) continue;
-    for (const part of s.content as any[]) {
-      if (part?.type !== "text" || !Array.isArray(part.annotations)) continue;
-      for (const ann of part.annotations as any[]) {
-        if (ann?.type !== "url_citation" || typeof ann.url !== "string" || !ann.url) {
+    for (const part of s.content) {
+      if (!isRecord(part) || part.type !== "text" || !Array.isArray(part.annotations)) continue;
+      for (const ann of part.annotations) {
+        if (!isRecord(ann) || ann.type !== "url_citation" || typeof ann.url !== "string" || !ann.url) {
           continue;
         }
         if (seen.has(ann.url) || fullText.includes(ann.url)) {
@@ -1095,8 +1152,8 @@ function emitMissingUrlCitations(steps: StoredStep[], cb: ChatCallbacks) {
   }
 }
 
-function normalizeApiUsage(raw: any): MessageUsage | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
+function normalizeApiUsage(raw: unknown): MessageUsage | undefined {
+  if (!isRecord(raw)) return undefined;
   const inputTokens = Number(raw.total_input_tokens ?? 0) || 0;
   const cachedTokens = Number(raw.total_cached_tokens ?? 0) || 0;
   const outputTokens = Number(raw.total_output_tokens ?? 0) || 0;
