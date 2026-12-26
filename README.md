@@ -1,6 +1,6 @@
 # Shotgun for Obsidian
 
-An AI assistant for Obsidian (desktop, v1.13.0+) that runs locally with Ollama or `llama.cpp`, or connects to Google Gemini, with note-scoped vault tools and inline diff approval for edits.
+An AI assistant for Obsidian that runs locally with Ollama or `llama.cpp`, or connects to Google Gemini. You choose which notes and folders the AI can read or search, and any edits it suggests are shown in a clear review window for you to approve or reject before your notes are changed.
 
 ## Quickstart
 
