@@ -20,9 +20,10 @@ import { getErrorMessage } from "./services/messageUtils";
 
 export const DEFAULT_SETTINGS: ShotgunPluginSettings = {
   apiKeySecretId: "",
-  model: "gemini-3.5-flash-lite",
+  model: "",
   customModel: "",
   cachedModels: [],
+  enabledGeminiFamilies: {},
   ollamaEnabled: false,
   ollamaBaseUrl: DEFAULT_OLLAMA_BASE_URL,
   cachedOllamaModels: [],
@@ -93,12 +94,12 @@ export class ShotgunSettingTab extends PluginSettingTab {
     if (provider === "ollama") {
       this.plugin.settings.ollamaEnabled = false;
       if (isOllamaModelId(this.plugin.settings.model)) {
-        this.plugin.settings.model = "gemini-3.5-flash-lite";
+        this.plugin.settings.model = this.plugin.geminiService.getAvailableModels()[0]?.id || "";
       }
     } else {
       this.plugin.settings.llamaCppEnabled = false;
       if (isLlamaCppModelId(this.plugin.settings.model)) {
-        this.plugin.settings.model = "gemini-3.5-flash-lite";
+        this.plugin.settings.model = this.plugin.geminiService.getAvailableModels()[0]?.id || "";
       }
     }
     await this.plugin.saveSettings();
@@ -189,7 +190,10 @@ export class ShotgunSettingTab extends PluginSettingTab {
                         await this.plugin.syncModelsForApiKey(true);
                         this.update();
                       } else {
-                        this.plugin.getChatView()?.onApiKeyOrModelsUpdated();
+                        this.plugin.settings.cachedModels = [];
+                        await this.plugin.saveSettings();
+                        this.plugin.forEachChatView((v) => v.onApiKeyOrModelsUpdated());
+                        this.update();
                       }
                     });
                 });
@@ -220,6 +224,56 @@ export class ShotgunSettingTab extends PluginSettingTab {
                       }
                     });
                 });
+              },
+            },
+            {
+              name: "Visible model families",
+              desc: "Choose which auto-discovered Gemini API model families appear in the model selector.",
+              render: (setting) => {
+                setting.settingEl.addClass("shotgun-family-filter-setting");
+                const families = this.plugin.geminiService.getDiscoveredGeminiFamilies();
+                if (families.length === 0) {
+                  setting.controlEl.createSpan({
+                    cls: "shotgun-family-empty",
+                    text: "No models discovered yet. Add an API key and fetch models.",
+                  });
+                  return;
+                }
+
+                const container = setting.controlEl.createDiv({
+                  cls: "shotgun-family-checkboxes",
+                });
+                for (const family of families) {
+                  const labelEl = container.createEl("label", {
+                    cls: "shotgun-family-checkbox",
+                  });
+                  const checkbox = labelEl.createEl("input", {
+                    type: "checkbox",
+                  });
+                  checkbox.checked = this.plugin.geminiService.isGeminiFamilyEnabled(family.id);
+                  checkbox.onchange = async () => {
+                    if (!this.plugin.settings.enabledGeminiFamilies) {
+                      this.plugin.settings.enabledGeminiFamilies = {};
+                    }
+                    this.plugin.settings.enabledGeminiFamilies[family.id] = checkbox.checked;
+                    const available = this.plugin.geminiService.getAvailableModels();
+                    if (
+                      this.plugin.settings.model &&
+                      this.plugin.settings.model !== "custom" &&
+                      !available.some((m) => m.id === this.plugin.settings.model)
+                    ) {
+                      this.plugin.settings.model = available[0]?.id || "";
+                    }
+                    await this.plugin.saveSettings();
+                    this.plugin.forEachChatView((v) => v.onApiKeyOrModelsUpdated());
+                    this.update();
+                  };
+                  labelEl.createSpan({ text: family.label });
+                  labelEl.createSpan({
+                    cls: "shotgun-family-checkbox-count",
+                    text: `(${family.count})`,
+                  });
+                }
               },
             },
           ],
@@ -463,16 +517,20 @@ export class ShotgunSettingTab extends PluginSettingTab {
         desc: "Select the model from your enabled providers to power your chat.",
         render: (setting) => {
           setting.addDropdown((dropdown) => {
+            if (availableModels.length === 0) {
+              dropdown.addOption("", "No models discovered yet");
+            }
             for (const m of availableModels) {
               dropdown.addOption(m.id, m.displayName);
             }
             dropdown.addOption("custom", "Custom model identifier...");
 
-            const currentVal = this.plugin.settings.model || "gemini-3.5-flash-lite";
+            const currentVal = this.plugin.settings.model || "";
             const hasCurrent =
               currentVal === "custom" || availableModels.some((m) => m.id === currentVal);
+            const fallbackVal = availableModels[0]?.id || "";
             dropdown
-              .setValue(hasCurrent ? currentVal : "gemini-3.5-flash-lite")
+              .setValue(hasCurrent ? currentVal : fallbackVal)
               .onChange(async (value) => {
                 this.plugin.settings.model = value;
                 await this.plugin.saveSettings();

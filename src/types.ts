@@ -96,6 +96,7 @@ export interface ShotgunPluginSettings {
   model: string;
   customModel: string;
   cachedModels: ModelOption[];
+  enabledGeminiFamilies?: Record<string, boolean>;
   ollamaEnabled?: boolean;
   ollamaBaseUrl?: string;
   cachedOllamaModels?: ModelOption[];

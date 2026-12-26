@@ -44,16 +44,17 @@ export default class ShotgunPlugin extends Plugin {
     this.geminiService = new GeminiService(this.settings, () => this.getApiKey(), this.app);
     this.vaultService = new VaultConversationService(this.app, this.settings, () => this.saveSettings());
 
-    // Sanitize any existing cached models to strictly keep Gemini 3.x Flash models
+    // Sanitize any existing cached models to keep only supported text models
     if (this.settings.cachedModels && this.settings.cachedModels.length > 0) {
       this.settings.cachedModels = this.geminiService.filterModels(this.settings.cachedModels);
       await this.saveSettings();
     }
     if (
+      this.settings.model &&
       this.settings.model !== "custom" &&
       !this.geminiService.isSupportedModel(this.settings.model)
     ) {
-      this.settings.model = "gemini-3.5-flash-lite";
+      this.settings.model = "";
       await this.saveSettings();
     }
 
@@ -318,12 +319,19 @@ export default class ShotgunPlugin extends Plugin {
       if (showNotice) {
         new Notice("Link or create your Gemini API key first to load available models.");
       }
-      return this.geminiService.getDefaultModels();
+      return [];
     }
 
     try {
       const models = await this.geminiService.fetchAvailableModels(showNotice);
       this.settings.cachedModels = models;
+      const available = this.geminiService.getAvailableModels();
+      if (
+        this.settings.model !== "custom" &&
+        (!this.settings.model || !available.some((m) => m.id === this.settings.model))
+      ) {
+        this.settings.model = available[0]?.id || "";
+      }
       await this.saveSettings();
 
       // Update any open chat view dropdowns & onboarding state
@@ -332,7 +340,12 @@ export default class ShotgunPlugin extends Plugin {
       });
 
       if (showNotice) {
-        new Notice(`Loaded ${models.length} models for your API key!`);
+        const visibleGeminiCount = this.geminiService.getAvailableGeminiModels().length;
+        new Notice(
+          visibleGeminiCount === models.length
+            ? `Loaded ${models.length} models for your API key!`
+            : `Loaded ${models.length} models (${visibleGeminiCount} visible with current family filters).`
+        );
       }
       return models;
     } catch (err: unknown) {

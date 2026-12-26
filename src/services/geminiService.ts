@@ -82,6 +82,55 @@ interface InteractionsClient {
   ): Promise<AsyncIterable<InteractionStreamEvent>>;
 }
 
+export interface ModelFamily {
+  id: string;
+  label: string;
+}
+
+export function getGeminiModelFamily(modelId: string): ModelFamily {
+  const id = modelId.replace(/^models\//, "").toLowerCase();
+
+  const geminiMajor = id.match(/^gemini-(\d+)(?:\b|[.-])/);
+  if (geminiMajor) {
+    const major = geminiMajor[1];
+    return { id: `gemini-${major}`, label: `Gemini ${major}` };
+  }
+
+  if (/^gemma(?:\b|[-_0-9])/.test(id)) {
+    return { id: "gemma", label: "Gemma" };
+  }
+
+  if (id.startsWith("gemini-")) {
+    return { id: "gemini-other", label: "Gemini (Latest / Other)" };
+  }
+
+  return { id: "other", label: "Other" };
+}
+
+function getFamilySortKey(familyId: string): [number, number, string] {
+  const geminiMajor = familyId.match(/^gemini-(\d+)$/);
+  if (geminiMajor) {
+    return [0, -parseInt(geminiMajor[1], 10), familyId];
+  }
+  if (familyId === "gemini-other") {
+    return [1, 0, familyId];
+  }
+  if (familyId === "gemma") {
+    return [2, 0, familyId];
+  }
+  return [3, 0, familyId];
+}
+
+export function sortGeminiModelFamilies<T extends ModelFamily>(families: T[]): T[] {
+  return [...families].sort((a, b) => {
+    const [groupA, numA, idA] = getFamilySortKey(a.id);
+    const [groupB, numB, idB] = getFamilySortKey(b.id);
+    if (groupA !== groupB) return groupA - groupB;
+    if (numA !== numB) return numA - numB;
+    return idA.localeCompare(idB);
+  });
+}
+
 const NO_MINIMAL_PATTERNS = [
   /gemini-3\.8-flash/i,
   /gemini-4-argon/i,
@@ -192,9 +241,12 @@ export class GeminiService {
   }
 
   public resolveModelId(modelOverride?: string): string {
-    let targetModel = modelOverride || this.settings.model || "gemini-3.5-flash-lite";
+    let targetModel = modelOverride || this.settings.model || "";
     if (targetModel === "custom") {
-      targetModel = (this.settings.customModel || "").trim() || "gemini-3.5-flash-lite";
+      targetModel = (this.settings.customModel || "").trim();
+    }
+    if (!targetModel) {
+      targetModel = this.getAvailableModels()[0]?.id || "";
     }
     return targetModel;
   }
@@ -229,28 +281,41 @@ export class GeminiService {
     return !nonTextPatterns.some((pattern) => combined.includes(pattern));
   }
 
-  filterModels(models: ModelOption[]): ModelOption[] {
-    if (!models || !Array.isArray(models)) return this.getDefaultModels();
-    const filtered = models.filter((m) => this.isSupportedModel(m.id, m.displayName));
-    return this.mergeWithDefaults(filtered);
+  isGeminiFamilyEnabled(familyId: string): boolean {
+    return this.settings.enabledGeminiFamilies?.[familyId] !== false;
   }
 
-  private mergeWithDefaults(models: ModelOption[]): ModelOption[] {
-    const map = new Map<string, ModelOption>();
-    for (const m of this.getDefaultModels()) {
-      map.set(m.id, m);
-    }
-    for (const m of models) {
-      if (!map.has(m.id)) {
-        map.set(m.id, m);
+  getDiscoveredGeminiFamilies(): Array<ModelFamily & { count: number }> {
+    const cached = this.filterModels(this.settings.cachedModels || []);
+    const familyMap = new Map<string, ModelFamily & { count: number }>();
+    for (const m of cached) {
+      const fam = getGeminiModelFamily(m.id);
+      const existing = familyMap.get(fam.id);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        familyMap.set(fam.id, { ...fam, count: 1 });
       }
     }
-    return Array.from(map.values());
+    return sortGeminiModelFamilies(Array.from(familyMap.values()));
+  }
+
+  filterModels(models: ModelOption[]): ModelOption[] {
+    if (!models || !Array.isArray(models)) return [];
+    const seen = new Set<string>();
+    const filtered: ModelOption[] = [];
+    for (const m of models) {
+      if (!m?.id || seen.has(m.id)) continue;
+      if (!this.isSupportedModel(m.id, m.displayName)) continue;
+      seen.add(m.id);
+      filtered.push(m);
+    }
+    return filtered;
   }
 
   getAvailableGeminiModels(): ModelOption[] {
-    const cached = this.settings.cachedModels || [];
-    return this.filterModels(cached);
+    const cached = this.filterModels(this.settings.cachedModels || []);
+    return cached.filter((m) => this.isGeminiFamilyEnabled(getGeminiModelFamily(m.id).id));
   }
 
   getAvailableOllamaModels(): ModelOption[] {
@@ -290,7 +355,7 @@ export class GeminiService {
       if (throwOnHttpError) {
         throw new Error("No API key configured yet.");
       }
-      return this.getDefaultModels();
+      return [];
     }
 
     try {
@@ -317,26 +382,15 @@ export class GeminiService {
         }
       }
       this.geminiReachable = true;
-      return this.mergeWithDefaults(mapped);
+      return this.filterModels(mapped);
     } catch (err) {
       this.geminiReachable = false;
       if (throwOnHttpError) {
         throw err;
       }
       console.warn("Failed to fetch models dynamically from Gemini SDK:", err);
-      return this.getDefaultModels();
+      return this.filterModels(this.settings.cachedModels || []);
     }
-  }
-
-  getDefaultModels(): ModelOption[] {
-    return [
-      { id: "gemini-3.5-flash-lite", displayName: "Gemini 3.5 Flash-Lite (Recommended)" },
-      { id: "gemini-3.8-flash", displayName: "Gemini 3.8 Flash (Recommended for Tools)" },
-      { id: "gemini-4-argon", displayName: "Gemini 4 Argon (Most capable)" },
-      { id: "gemini-3.6-flash", displayName: "Gemini 3.6 Flash" },
-      { id: "gemini-3.1-flash-lite", displayName: "Gemini 3.1 Flash-Lite" },
-      { id: "gemini-3-flash-preview", displayName: "Gemini 3 Flash" },
-    ];
   }
 
   async runChat(
@@ -346,6 +400,11 @@ export class GeminiService {
     opts: { model: string; tools?: VaultTools; scopePaths?: string[] }
   ): Promise<void> {
     const model = this.resolveModelId(opts.model);
+    if (!model) {
+      throw new Error(
+        "No model selected. Configure your Gemini API key or a local provider in settings, or fetch models."
+      );
+    }
     assistant.model = model;
     assistant.usage = undefined;
     assistant.steps = [];
@@ -965,17 +1024,17 @@ Rules:
       if (!this.settings.llamaCppEnabled) return "";
       return this.llamaCppService.generateTitle(userMessage, resolvedModel);
     }
-    if (!this.resolveApiKey()) return "";
+    if (!resolvedModel || !this.resolveApiKey()) return "";
 
     try {
       const interactions = this.ai().interactions as unknown as InteractionsClient;
       const resp = await interactions.create({
-        model: "gemini-3.5-flash-lite",
+        model: resolvedModel,
         stream: false,
         store: false,
         input: `Summarize the following user inquiry into a short, concise thread title of 3 to 6 words. Do not use quotes, punctuation, or preamble. Return ONLY the title:\n\n${userMessage.slice(0, 500)}`,
         generation_config: {
-          thinking_level: "minimal",
+          thinking_level: this.doesModelDowngradeMinimal(resolvedModel) ? "low" : "minimal",
           thinking_summaries: "none",
           max_output_tokens: 25,
         },

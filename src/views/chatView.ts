@@ -482,7 +482,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
   }
 
   private getSelectedModelId(): string {
-    return this.selectedModelId || this.plugin.settings.model || "gemini-3.5-flash-lite";
+    return this.selectedModelId || this.plugin.settings.model || "";
   }
 
   private toggleModelMenu() {
@@ -555,18 +555,18 @@ export class ShotgunChatPanel extends Component implements HoverParent {
     const llamaCppUnreachable = llamaCppReachable === false;
     const llamaCppEnabled = this.plugin.settings.llamaCppEnabled === true;
 
-    let currentSetting = this.plugin.settings.model || "gemini-3.5-flash-lite";
+    let currentSetting = this.plugin.settings.model || "";
     const modelMatched = models.some((m) => m.id === currentSetting);
-    if (!modelMatched && currentSetting !== "custom" && models.length > 0) {
-      currentSetting = models[0].id;
+    if (!modelMatched && currentSetting !== "custom") {
+      currentSetting = models[0]?.id || "";
       this.plugin.settings.model = currentSetting;
     }
     this.selectedModelId = currentSetting;
 
     let hasOllamaModel = false;
     let hasLlamaCppModel = false;
-    let activeTriggerLabel = currentSetting;
-    let activeTriggerTitle = currentSetting;
+    let activeTriggerLabel = currentSetting || "No models";
+    let activeTriggerTitle = currentSetting || "No models available";
 
     for (const m of models) {
       const isOllama = isOllamaModelId(m.id);
@@ -623,13 +623,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
       }
 
       let shortName = m.displayName;
-      if (m.id === "gemini-3.5-flash-lite") shortName = "3.5 Flash-Lite";
-      else if (m.id === "gemini-3.8-flash") shortName = "3.8 Flash";
-      else if (m.id === "gemini-4-argon") shortName = "4 Argon";
-      else if (m.id === "gemini-3.6-flash") shortName = "3.6 Flash";
-      else if (m.id === "gemini-3.1-flash-lite") shortName = "3.1 Flash-Lite";
-      else if (m.id === "gemini-3-flash-preview") shortName = "3 Flash";
-      else if (isOllama) {
+      if (isOllama) {
         shortName = m.shortName || stripOllamaPrefix(m.id);
       } else if (isLlamaCpp) {
         shortName = m.shortName || formatLlamaCppModelName(m.id);
@@ -686,6 +680,17 @@ export class ShotgunChatPanel extends Component implements HoverParent {
       unreachableBtn.createSpan({ cls: "shotgun-model-status-dot is-unreachable" });
       unreachableBtn.createSpan({ cls: "shotgun-model-menu-label", text: "llama.cpp" });
       unreachableBtn.createSpan({ cls: "shotgun-model-menu-badge", text: "unreachable" });
+    }
+
+    if (models.length === 0 && !(ollamaEnabled && ollamaUnreachable) && !(llamaCppEnabled && llamaCppUnreachable)) {
+      const emptyBtn = this.modelMenuEl.createEl("button", {
+        cls: "shotgun-model-menu-item is-disabled",
+        attr: { type: "button", disabled: "true" },
+      });
+      emptyBtn.createSpan({
+        cls: "shotgun-model-menu-label",
+        text: hasGeminiApiKey ? "No models visible (check filters)" : "No models discovered",
+      });
     }
 
     this.modelMenuEl.createDiv({ cls: "shotgun-model-menu-divider" });
@@ -1649,6 +1654,10 @@ export class ShotgunChatPanel extends Component implements HoverParent {
     if (!content && this.activeQuotes.length === 0) return;
 
     const resolvedModel = this.plugin.geminiService.resolveModelId(this.getSelectedModelId());
+    if (!resolvedModel) {
+      new Notice("No model selected. Configure your Gemini API key or a local provider in settings, or fetch models.");
+      return;
+    }
     const isOllama = isOllamaModelId(resolvedModel);
     const isLlamaCpp = isLlamaCppModelId(resolvedModel);
 

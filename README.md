@@ -1,50 +1,73 @@
 # Shotgun for Obsidian
 
-**Shotgun** is an AI assistant riding shotgun through research, studies, and creation inside your Obsidian vault. Run completely locally with **Ollama** and **llama.cpp**, or connect to **Google Gemini** — with scoped vault tools, `@` / `[[` note linking, inline edit review, token and cost tracking, and Markdown thread export.
+An AI assistant for Obsidian (desktop, v1.13.0+) that runs locally with Ollama or `llama.cpp`, or connects to Google Gemini, with note-scoped vault tools and inline diff approval for edits.
 
----
+## Quickstart
 
-## ✨ Features
+### Install from Community Plugins
 
-### 💬 Local AI & Google Gemini (First-Class Multi-Provider Chat)
-- **Ollama (Local AI):** Connect to a local Ollama server (default `http://localhost:11434`), discover installed models, start/stop models right from the UI, and configure **Keep Ollama model loaded** for fast local research and writing.
-- **llama.cpp (Local `llama-server`):** Connect to an OpenAI-compatible `llama.cpp` server (default `http://localhost:8080`) with optional API key authentication and automatic model discovery.
-- **Google Gemini (Interactions API):** Powered by `@google/genai` (`ai.interactions.create`) with server-side turn chaining (`previous_interaction_id`) and full thought-signature continuity across multi-turn chats and tool calls.
-  - **Built-in Models:** `gemini-3.5-flash-lite` (default), `gemini-3.8-flash` (recommended for scoped vault tools), `gemini-4-argon` (most capable), `gemini-3.6-flash`, `gemini-3.1-flash-lite`, `gemini-3-flash-preview`, plus dynamic API model discovery (`ai.models.list()`) and custom model IDs.
-  - **Google Search & URL Context:** Optional built-in web search and URL context grounding for Gemini models (enabled by default in **Settings → Shotgun → Gemini**).
-  - **Thinking Level Control:** Cycle between `Minimal`, `Low`, `Medium`, and `High` in Settings or directly from the **Thinking** pill beside the chat box. Models without `Minimal` support (`gemini-3.8-flash`, `gemini-4-argon`, `gemini-3.1-pro`, `gemini-3-pro`) automatically map `Minimal → Low`.
+1. Open **Settings -> Community plugins -> Browse**.
+2. Search for **Shotgun**, click **Install**, then **Enable**.
 
-### 🗂️ Note Linking & Scoped Vault Tools
-- **Flexible Scoping:** Click the scope selector (`X notes selected`) to pick individual notes, collapsible folders, or **Entire Vault** — or type `@` or `[[` directly in the chat box to link notes and folders into scope on the fly.
-- **Hard Tool-Level Access Control (No Conversational Guardrails):** Rather than relying on prompt-based or conversational guardrails that a model could ignore, vault access is enforced strictly at the **tool-call level**. Every read, search, edit, and append tool validates target paths against the exact allowlist of in-scope files (`.obsidian/` and your saved conversation folder are always excluded), eliminating any chance of out-of-scope reads or edits.
-- **Scoped Tools (Single Chat Loop):** Whenever notes are in scope, the model receives read/search/edit tools restricted to those scoped files (with configurable **Max tool steps per message**):
-  - `list_scope_notes` — list in-scope note paths, sizes, and modified dates.
-  - `read_note` — read note contents on demand with 1-based line numbers.
-  - `search_notes` — case-insensitive search across in-scope notes.
-  - `edit_note` — propose targeted `old_text → new_text` edits in a red/green diff modal requiring explicit **Approve / Reject**, with one-click **Revert** on the tool card.
-  - `append_to_note` — propose appending Markdown to the end of an in-scope note with approval and one-click **Revert**.
-  - `create_note` — create new Markdown artifact notes safely under `Shotgun/Artifacts/` without overwriting existing vault notes.
+### Manual Installation
 
-### 🪟 Flexible Chat Locations & Editor Integration
-- **Open Anywhere:** Configure your **Default chat location** (`sidebar`, `tab`, `split`, or `floating`), or launch any view on demand via the ribbon icon or Command Palette.
-- **Selectable Messages & Wikilinks:** Highlight and copy prose or fenced code blocks directly from any chat bubble, or click internal `[[wikilinks]]` and markdown links (with Ctrl/Cmd+Click, middle-click, and Obsidian page previews).
-- **Context Menus & Quoting:** Right-click selected text in the editor (**Shotgun: Quote selection in chat**) or right-click any Markdown note in the file explorer (**Shotgun: Chat about this note**).
+1. Download `main.js`, `manifest.json`, and `styles.css` from the latest GitHub Release, or build them locally:
+   ```bash
+   npm install
+   npm run build
+   ```
+   The production build copies all three files into `shotgun/`.
+2. Copy `main.js`, `manifest.json`, and `styles.css` into `<Your Vault>/.obsidian/plugins/shotgun/`.
+3. In Obsidian, open **Settings -> Community plugins**, reload plugins, and enable **Shotgun**.
 
-### 📊 Token Usage & Cost Tracking
-- Displays per-message and conversation token counts (input, cached, output, thought, tool-use, and total tokens) along with estimated USD costs for Gemini models based on Google Gemini Developer API Standard Paid Tier rates.
+### Connect a Provider
 
-### 🔒 Per-Chat Incognito & Security
-- **Per-Chat Incognito (Local-Only Mode):** Toggle the incognito button above the Send button before sending your first message (defaults to your **Default local-only mode for new chats** setting) to send `store: false` so Google does not retain server-side interaction state; locked once the conversation starts.
-- **Encrypted API Key Storage:** Stores your Gemini API key in Obsidian's built-in Secret Storage (`SecretComponent`), sent only in SDK headers (never in URLs).
+1. Open the chat view from the ribbon icon or Command Palette (`Shotgun: Open chat`).
+2. Open **Settings -> Shotgun**:
+   - **Google Gemini:** Link or create a Gemini API key using Obsidian's built-in Secret Storage.
+   - **Ollama (Local):** Click **Add Provider -> Ollama**, verify the server URL (default `http://localhost:11434`), and fetch your installed models.
+   - **llama.cpp (Local):** Click **Add Provider -> Llama.cpp**, verify the `llama-server` URL (default `http://localhost:8080`), add an API key if your server requires one, and fetch models.
 
-### 📝 Hierarchical System Prompts & Thread Export
-- **Global, Per-Provider & Per-Model Prompts:** Customize a global system prompt, or override it for a specific provider (`Ollama`, `llama.cpp`, `Gemini`) or individual model.
-- **System Prompt File:** Point any target to a vault note (via **Browse**) for versioned instructions that load live without reopening Settings.
-- **Thread Browser & Markdown Export:** Browse saved threads by scope, auto-detect vault conversations (default `Shotgun/Conversations`), and export threads to vault notes (with collapsible `> [!example]- 🛠 Tools` callouts; raw step payloads and thought signatures are never exported).
+## Features
 
----
+### Local AI and Google Gemini
 
-## ⌨️ Commands
+- **Ollama:**
+  - Connect to a local Ollama server and discover installed models.
+  - Start or stop models directly from the UI.
+  - Keep the active model loaded in memory between messages.
+- **llama.cpp:** Connect to a local `llama-server` instance with automatic model discovery and optional API key authentication.
+- **Google Gemini:**
+  - Automatic model discovery from your API key (no hardcoded model list).
+  - Model family filter checkboxes (e.g., Gemini 4, Gemini 3, Gemini 2, Gemma) under **Providers -> Gemini** to control which discovered families appear in the model selector.
+  - Custom model IDs.
+  - Optional built-in Google Search and URL context grounding.
+- **Thinking Level Control:** Switch between `Minimal`, `Low`, `Medium`, and `High` in Settings or from the **Thinking** pill beside the chat input. Gemini models that do not support `Minimal` automatically fall back to `Low`.
+
+### Context from Notes and Scoped Access Tools
+
+- **Explicit Scope Control:** Use the scope selector (`X notes selected`) to pick individual notes, folders, or the entire vault, or type `@` or `[[` in the chat input to add notes and folders inline.
+- **Strict Scope Enforcement:** Vault tools validate every path against the exact allowlist of notes in scope. Your `.obsidian/` folder and conversation save folder are always excluded.
+- **Read, Search, Edit, and Create:**
+  - Read and search in-scope notes on demand.
+  - Propose targeted replacements or additions through a red/green diff modal requiring explicit **Approve** or **Reject**, with one-click **Revert** on the tool card.
+  - Create new Markdown notes under `Shotgun/Artifacts/` without overwriting existing vault notes. Models cannot delete, rename, or move notes.
+
+### Chat Views and Editor Integration
+
+- **Flexible Placement:** Open chat in the right sidebar, a new tab, a vertical split pane, or a floating modal.
+- **Context Menus and Quoting:** Right-click selected text in the editor (**Shotgun: Quote selection in chat**) or right-click any Markdown note in the file explorer (**Shotgun: Chat about this note**).
+- **Selectable Output and Wikilinks:** Copy prose or code blocks from any message and click `[[wikilinks]]` or Markdown links directly in chat responses.
+
+### Privacy, Prompts, and Thread Management
+
+- **Per-Chat Incognito (Gemini):** Toggle local-only mode before sending the first message in a Gemini chat so Google does not retain server-side conversation state. Locked once the conversation starts; because full conversation history is resent each turn, this uses more input tokens.
+- **Encrypted Key Storage:** Gemini API keys are stored in Obsidian's Secret Storage and sent directly to Google's API. Requests only go to your configured provider; no telemetry or third-party servers are used.
+- **Token and Cost Tracking:** Displays per-message and conversation token counts (input, cached, output, thought, tool-use, and total) plus estimated USD cost for Gemini models.
+- **Hierarchical System Prompts:** Set a global system prompt, or override it per provider or per model.
+- **Thread Browser and Markdown Export:** Browse saved threads, auto-detect vault conversations, and export threads to Markdown notes in your vault (default `Shotgun/Conversations`).
+
+## Commands
 
 | Command | Description |
 | :--- | :--- |
@@ -52,76 +75,86 @@
 | `Shotgun: Open chat in new tab` | Open chat in a new workspace tab |
 | `Shotgun: Open chat in split pane` | Open chat in a vertical split pane |
 | `Shotgun: Open floating chat` | Open the floating chat modal |
-| `Shotgun: Toggle floating chat` | Toggle the floating chat modal open/closed |
+| `Shotgun: Toggle floating chat` | Toggle the floating chat modal open or closed |
 | `Shotgun: New chat` | Start a fresh conversation |
 | `Shotgun: Browse threads` | Open the conversation thread browser |
 | `Shotgun: Quote selected text in chat` | Add the current editor selection as quoted context |
 | `Shotgun: Attach active note as context in chat` | Attach the active note to the current chat |
-| `Shotgun: Ask about selection` | Quote the selection and focus the chat view |
+| `Shotgun: Ask about selection` | Quote the current selection and focus the chat view |
 
----
+## Configuration
 
-## 📦 Installation
+All settings are configured under **Settings -> Shotgun**.
 
-### From Community Plugins *(after approval)*
-1. Open **Settings → Community plugins → Browse**.
-2. Search for **Shotgun** and click **Install**, then **Enable**.
+| Setting | Default | Purpose |
+| :--- | :--- | :--- |
+| Default model | *(auto-selected from discovered models)* | Model used for chat across enabled providers (`custom` enables a manual model ID). |
+| Visible model families | All discovered families enabled | Checkboxes under **Providers -> Gemini** to show or hide auto-discovered model families (e.g., Gemini 4, Gemini 3, Gemma) in the model list. |
+| Custom model identifier | *(empty)* | Manual model ID when Default model is set to `custom` (Gemini ID, `ollama:<model>`, or `llamacpp:<model>`). |
+| Thinking level | `medium` | Reasoning depth (`minimal`, `low`, `medium`, `high`). |
+| Override default temperature | `false` | Enables the manual temperature slider (`0.0` to `1.0`, default `0.7`). |
+| Max output tokens | `32768` | Maximum tokens per response (`1024` to `65536`), including thinking and tool-call payloads. |
+| Enable built-in Google Search & URL context | `true` | Allows Gemini models to search the web and read URLs mentioned in chat. |
+| Default local-only mode for new chats | `false` | Starts new Gemini chats in Incognito mode (resends full history each turn). |
+| Ollama server URL | `http://localhost:11434` | Base URL for your local Ollama server (available after adding Ollama). |
+| Keep Ollama model loaded | `true` | Keeps the active Ollama model loaded in memory between requests. |
+| llama.cpp server URL | `http://localhost:8080` | Base URL for your local `llama-server` instance (available after adding Llama.cpp). |
+| llama.cpp API key | *(empty)* | Optional Bearer token if `llama-server` was started with `--api-key`. |
+| System prompt / file | Built-in prompt | Global, per-provider, or per-model instructions (inline text, vault note, or local file). |
+| Max tool steps per message | `15` | Maximum tool calls per message (`1` to `50`). |
+| Default chat location | `sidebar` | Where `Shotgun: Open chat` opens (`sidebar`, `tab`, `split`, or `floating`). |
+| Auto-detect vault conversations | `true` | Automatically scans and loads saved threads matching the current vault. |
+| Conversation save folder in vault | `Shotgun/Conversations` | Vault folder where exported conversation threads are saved. |
 
-### Manual Installation
-1. Download `main.js`, `manifest.json`, and `styles.css` from the latest GitHub Release (or build locally with `npm run build`, which outputs them into `shotgun/`).
-2. Copy those three files into `<Your Vault>/.obsidian/plugins/shotgun/`.
-3. In Obsidian, open **Settings → Community plugins**, reload plugins, and enable **Shotgun**.
+## Development and Troubleshooting
 
----
-
-## ⚙️ Setup & Privacy Notice
-1. Open the chat sidebar via the ribbon icon or Command Palette (`Shotgun: Open Shotgun chat`).
-2. Open **Settings → Shotgun** and configure your preferred provider(s):
-   - **Ollama / llama.cpp (Local AI):** Enable either local provider under **Add Provider** and configure its local server URL (`http://localhost:11434` for Ollama or `http://localhost:8080` for `llama-server`).
-   - **Google Gemini:** Link or create your Google Gemini API key in Secret Storage.
-3. **Network & Data:** Requests and scoped note reads/edits you initiate are sent directly to your configured provider (your local Ollama / `llama-server` instance, or Google's Gemini API using your own API key). No telemetry or third-party servers are used. Enabling **Incognito** on a new Gemini chat sends `store: false` and keeps conversation history local (note: resending full history each turn uses more input tokens).
-
----
-
-## 🛠️ Development
+### Build Commands
 
 ```bash
 npm install
 npm run dev      # watch mode
-npm run build    # production build + copies bundle to shotgun/
+npm run build    # production build; copies main.js, manifest.json, styles.css to shotgun/
 ```
 
 Type-check:
+
 ```bash
 npx tsc --noEmit --skipLibCheck
 ```
 
 ### Project Structure
+
 ```text
 src/
-├── main.ts                          # Plugin entry point, commands, menus, provider sync
-├── settings.ts                      # Settings tab (General, Gemini, Ollama, llama.cpp)
+├── main.ts                          # Plugin entry point, commands, context menus, provider sync
+├── settings.ts                      # Settings tab (Providers, Model & behavior, Prompts, Vault)
 ├── types.ts                         # Shared TypeScript interfaces
 ├── services/
-│   ├── geminiService.ts             # Google Gemini Interactions API & provider routing
-│   ├── ollamaService.ts             # Local Ollama client & model lifecycle
-│   ├── llamaCppService.ts           # Local llama.cpp OpenAI-compatible client
-│   ├── pricing.ts                   # Token estimation & Gemini Paid Tier cost calculation
-│   ├── scopeResolver.ts             # Note/folder scope resolution
+│   ├── geminiService.ts             # Google Gemini client and provider routing
+│   ├── ollamaService.ts             # Local Ollama client and model lifecycle
+│   ├── llamaCppService.ts           # Local llama.cpp client
+│   ├── pricing.ts                   # Token estimation and Gemini cost calculation
+│   ├── scopeResolver.ts             # Note and folder scope resolution
 │   ├── vaultTools.ts                # Scoped read/search/edit/append/create tools
-│   ├── vaultConversationService.ts  # Thread persistence & Markdown export
-│   └── messageUtils.ts              # Message formatting & step helpers
+│   ├── vaultConversationService.ts  # Thread persistence and Markdown export
+│   └── messageUtils.ts              # Message formatting and step helpers
 └── views/
-    ├── chatView.ts                  # Sidebar/tab/split chat UI
+    ├── chatView.ts                  # Sidebar, tab, and split chat UI
     ├── floatingChatModal.ts         # Floating chat modal wrapper
     ├── conversationBrowserView.ts   # Thread browser modal
-    ├── scopeTreeModal.ts            # Folder/note scope picker modal
+    ├── scopeTreeModal.ts            # Folder and note scope picker modal
     ├── mentionSuggest.ts            # @ and [[ inline note/folder autocomplete
     └── editApprovalModal.ts         # Red/green diff approval modal for note edits
 ```
 
----
+### Troubleshooting
 
-## 📄 License
+- **Plugin does not load or fails to enable:** Shotgun is desktop-only (`isDesktopOnly: true`) and requires Obsidian `1.13.0` or newer.
+- **Large note edits get cut off:** Increase **Max output tokens** under **Settings -> Shotgun -> Model & behavior** (output tokens include thinking and tool-call payloads).
+- **Local provider models do not appear:** Confirm Ollama (`http://localhost:11434`) or `llama-server` (`http://localhost:8080`) is running, then click the fetch button on the provider's settings page. If `llama-server` uses `--api-key`, enter the matching token in **llama.cpp API key**.
+- **Higher token usage in Incognito mode:** Local-only Gemini chats do not store state on Google's servers, so the full conversation history is resent on every turn.
+- **Other issues:** Open an issue on the GitHub repository.
+
+## License
 
 [MIT](LICENSE)
