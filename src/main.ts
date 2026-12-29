@@ -270,13 +270,45 @@ export default class ShotgunPlugin extends Plugin {
       }
     }
 
-    if (typeof rawRecord.reasoningEffort === "string" && !rawRecord.thinkingLevel) {
-      const effort = rawRecord.reasoningEffort === "off" ? "minimal" : rawRecord.reasoningEffort;
-      if (effort === "minimal" || effort === "low" || effort === "medium" || effort === "high") {
-        rawRecord.thinkingLevel = effort as ThinkingLevel;
+    const legacyLevelRaw =
+      typeof rawRecord.thinkingLevel === "string"
+        ? rawRecord.thinkingLevel
+        : typeof rawRecord.reasoningEffort === "string"
+        ? rawRecord.reasoningEffort === "off"
+          ? "minimal"
+          : rawRecord.reasoningEffort
+        : undefined;
+    if (
+      legacyLevelRaw === "minimal" ||
+      legacyLevelRaw === "low" ||
+      legacyLevelRaw === "medium" ||
+      legacyLevelRaw === "high" ||
+      legacyLevelRaw === "xhigh"
+    ) {
+      const targetModel =
+        rawRecord.model === "custom"
+          ? typeof rawRecord.customModel === "string"
+            ? rawRecord.customModel.trim()
+            : ""
+          : typeof rawRecord.model === "string"
+          ? rawRecord.model
+          : "";
+      if (targetModel) {
+        const existingMap = isRecord(rawRecord.modelThinkingLevels)
+          ? { ...(rawRecord.modelThinkingLevels as Record<string, ThinkingLevel>) }
+          : {};
+        if (!existingMap[targetModel]) {
+          existingMap[targetModel] = legacyLevelRaw;
+          rawRecord.modelThinkingLevels = existingMap;
+        }
       }
+      migrated = true;
     }
-    delete rawRecord.reasoningEffort;
+    if ("reasoningEffort" in rawRecord || "thinkingLevel" in rawRecord) {
+      delete rawRecord.reasoningEffort;
+      delete rawRecord.thinkingLevel;
+      migrated = true;
+    }
     delete rawRecord.agentEnabled;
     if (typeof rawRecord.agentMaxSteps === "number" && rawRecord.maxToolSteps === undefined) {
       rawRecord.maxToolSteps = rawRecord.agentMaxSteps;

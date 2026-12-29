@@ -80,9 +80,19 @@ export interface ModelOption {
   displayName: string;
   shortName?: string;
   provider?: "gemini" | "ollama" | "llamacpp";
+  supportsThinking?: boolean;
+  thinkingLevels?: ThinkingLevel[];
+  defaultThinkingLevel?: ThinkingLevel;
 }
 
-export type ThinkingLevel = "minimal" | "low" | "medium" | "high";
+export type ThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh";
+
+export interface ModelThinkingInfo {
+  supported: boolean;
+  levels: ThinkingLevel[];
+  defaultLevel: ThinkingLevel;
+  mode?: "none" | "boolean" | "levels";
+}
 
 export type ProviderId = "gemini" | "ollama" | "llamacpp";
 
@@ -105,7 +115,7 @@ export interface ShotgunPluginSettings {
   llamaCppBaseUrl?: string;
   llamaCppApiKey?: string;
   cachedLlamaCppModels?: ModelOption[];
-  thinkingLevel: ThinkingLevel;
+  modelThinkingLevels?: Record<string, ThinkingLevel>;
   overrideTemperature: boolean;
   maxToolSteps: number;
   enableWebSearch: boolean;

@@ -4,6 +4,7 @@
 
 /* Root View */
 .shotgun-view-root {
+  interpolate-size: allow-keywords;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -676,26 +677,99 @@
   cursor: default;
 }
 
-/* Quotes Dock (Active Quoted Snippets) */
+/* Quotes Dock (Floating Side-Scrollable Pills Above Input Area) */
+@property --shotgun-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --shotgun-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 .shotgun-quotes-dock {
+  flex-shrink: 0;
+  block-size: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
+  transition: block-size 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.shotgun-quotes-dock.is-open {
+  block-size: auto;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.shotgun-quotes-scroll {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 6px;
-  padding: 8px 12px;
-  background-color: var(--background-secondary);
-  border-top: 1px solid var(--background-modifier-border);
+  padding: 6px 12px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-padding-inline: 24px;
+  --shotgun-fade-size: 24px;
+  --shotgun-fade-dir: right;
+  --shotgun-fade-start-pos: 0;
+  --shotgun-fade-end-pos: 100%;
+  mask:
+    linear-gradient(black, black) no-clip subtract,
+    linear-gradient(to var(--shotgun-fade-dir), black, transparent) var(--shotgun-fade-start-pos) 0 / var(--shotgun-fade-start) 100% no-repeat no-clip,
+    linear-gradient(to var(--shotgun-fade-dir), transparent, black) var(--shotgun-fade-end-pos) 0 / var(--shotgun-fade-end) 100% no-repeat no-clip;
+  animation: shotgun-reveal-fade-start linear both, shotgun-hide-fade-end linear both;
+  animation-timeline: scroll(self inline);
+  animation-range: 0 var(--shotgun-fade-size), calc(100% - var(--shotgun-fade-size)) 100%;
+}
+
+.shotgun-quotes-scroll:dir(rtl) {
+  --shotgun-fade-dir: left;
+  --shotgun-fade-start-pos: 100%;
+  --shotgun-fade-end-pos: 0;
+}
+
+.shotgun-quotes-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes shotgun-reveal-fade-start {
+  to {
+    --shotgun-fade-start: var(--shotgun-fade-size);
+  }
+}
+
+@keyframes shotgun-hide-fade-end {
+  from {
+    --shotgun-fade-end: var(--shotgun-fade-size);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shotgun-quotes-dock {
+    transition: none !important;
+  }
 }
 
 .shotgun-quote-pill {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 6px;
   background-color: var(--background-primary);
-  border: 1px solid var(--interactive-accent);
-  border-radius: 16px;
-  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 55%, var(--background-modifier-border));
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  border-radius: 999px;
+  padding: 4px 10px;
   font-size: 0.78rem;
-  max-width: 100%;
+  white-space: nowrap;
 }
 
 .shotgun-quote-icon {
@@ -764,13 +838,14 @@
   flex: 1 1 160px;
   min-width: 0;
   min-height: 70px;
+  max-height: 70px;
   display: flex;
   align-items: flex-end;
   gap: 6px;
   background-color: var(--background-primary);
   border: 1px solid var(--background-modifier-border);
   border-radius: 8px;
-  padding: 5px 8px;
+  padding: 4px 8px;
   box-sizing: border-box;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -784,13 +859,14 @@
   flex: 1;
   min-width: 0;
   align-self: stretch;
+  box-sizing: border-box;
   background: transparent;
   border: none;
   color: var(--text-normal);
   font-family: inherit;
   font-size: 0.88rem;
-  min-height: 58px;
-  max-height: 50vh;
+  min-height: 60px;
+  max-height: 60px;
   overflow-y: auto;
   outline: none;
   line-height: 1.45;

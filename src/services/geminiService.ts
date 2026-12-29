@@ -7,6 +7,7 @@ import {
   Conversation,
   MessageUsage,
   ModelOption,
+  ModelThinkingInfo,
   StoredStep,
   ThinkingLevel,
   ToolEvent,
@@ -131,12 +132,75 @@ export function sortGeminiModelFamilies<T extends ModelFamily>(families: T[]): T
   });
 }
 
-const NO_MINIMAL_PATTERNS = [
-  /gemini-3\.8-flash/i,
-  /gemini-4-argon/i,
-  /gemini-3\.1-pro/i,
-  /gemini-3-pro/i,
-];
+function inferGeminiThinkingInfo(
+  modelId: string,
+  apiSupportsThinking?: boolean
+): ModelThinkingInfo {
+  if (apiSupportsThinking === false) {
+    return { supported: false, levels: [], defaultLevel: "minimal", mode: "none" };
+  }
+
+  const id = modelId.replace(/^models\//, "").toLowerCase();
+  if (
+    apiSupportsThinking === undefined &&
+    /^(?:gemini-2\.0|gemini-1\.|gemma-3)/i.test(id)
+  ) {
+    return { supported: false, levels: [], defaultLevel: "minimal", mode: "none" };
+  }
+
+  if (/gemini-4-(?:neon|hydrogen)/i.test(id)) {
+    return {
+      supported: true,
+      levels: ["low", "medium", "high", "xhigh"],
+      defaultLevel: "high",
+      mode: "levels",
+    };
+  }
+  if (/gemini-4-(?:carbon|argon)|gemini-3\.8-flash/i.test(id)) {
+    return {
+      supported: true,
+      levels: ["low", "medium", "high"],
+      defaultLevel: "medium",
+      mode: "levels",
+    };
+  }
+  if (/gemini-3\.1-pro/i.test(id)) {
+    return {
+      supported: true,
+      levels: ["low", "medium", "high"],
+      defaultLevel: "high",
+      mode: "levels",
+    };
+  }
+  if (/gemini-3-pro/i.test(id)) {
+    return {
+      supported: true,
+      levels: ["low", "high"],
+      defaultLevel: "high",
+      mode: "levels",
+    };
+  }
+  if (/gemini-2\.5-/i.test(id)) {
+    return {
+      supported: true,
+      levels: ["low", "medium", "high"],
+      defaultLevel: "medium",
+      mode: "levels",
+    };
+  }
+
+  const defaultLevel: ThinkingLevel = /flash-lite/i.test(id)
+    ? "minimal"
+    : /gemini-3-flash/i.test(id)
+    ? "high"
+    : "medium";
+  return {
+    supported: true,
+    levels: ["minimal", "low", "medium", "high"],
+    defaultLevel,
+    mode: "levels",
+  };
+}
 
 export class GeminiService {
   private settings: ShotgunPluginSettings;
@@ -146,6 +210,7 @@ export class GeminiService {
   private cachedClient: { key: string; client: GoogleGenAI } | null = null;
   private ollamaService: OllamaService;
   private llamaCppService: LlamaCppService;
+  private geminiThinkingCache = new Map<string, ModelThinkingInfo>();
   public geminiReachable: boolean | null = null;
 
   constructor(settings: ShotgunPluginSettings, getApiKey?: () => string, app?: App) {
@@ -224,20 +289,140 @@ export class GeminiService {
     }
   }
 
-  doesModelDowngradeMinimal(modelId?: string): boolean {
+  getModelThinkingInfo(modelId?: string): ModelThinkingInfo {
     const target = this.resolveModelId(modelId);
-    if (isOllamaModelId(target) || isLlamaCppModelId(target)) {
-      return false;
+    if (!target) {
+      return { supported: false, levels: [], defaultLevel: "minimal", mode: "none" };
     }
-    return NO_MINIMAL_PATTERNS.some((r) => r.test(target));
+    if (isOllamaModelId(target)) {
+      return (
+        this.ollamaService.getCachedThinkingInfo(target) ?? {
+          supported: true,
+          levels: ["minimal", "low", "medium", "high"],
+          defaultLevel: "medium",
+          mode: "boolean",
+        }
+      );
+    }
+    if (isLlamaCppModelId(target)) {
+      return (
+        this.llamaCppService.getCachedThinkingInfo(target) ?? {
+          supported: true,
+          levels: ["minimal", "low", "medium", "high"],
+          defaultLevel: "medium",
+          mode: "boolean",
+        }
+      );
+    }
+
+    const cachedMem = this.geminiThinkingCache.get(target);
+    if (cachedMem) return cachedMem;
+
+    const cachedModel = this.settings.cachedModels?.find((m) => m.id === target);
+    if (
+      cachedModel &&
+      cachedModel.supportsThinking !== undefined &&
+      cachedModel.thinkingLevels
+    ) {
+      const info: ModelThinkingInfo = {
+        supported: cachedModel.supportsThinking,
+        levels: cachedModel.thinkingLevels,
+        defaultLevel: cachedModel.defaultThinkingLevel || "medium",
+        mode: cachedModel.supportsThinking ? "levels" : "none",
+      };
+      this.geminiThinkingCache.set(target, info);
+      return info;
+    }
+
+    return inferGeminiThinkingInfo(target);
+  }
+
+  hasQueriedThinkingInfo(modelId?: string): boolean {
+    const target = this.resolveModelId(modelId);
+    if (!target) return true;
+    if (isOllamaModelId(target)) {
+      return this.ollamaService.getCachedThinkingInfo(target) !== null;
+    }
+    if (isLlamaCppModelId(target)) {
+      return this.llamaCppService.getCachedThinkingInfo(target) !== null;
+    }
+    if (this.geminiThinkingCache.has(target)) return true;
+    return Boolean(
+      this.settings.cachedModels?.some(
+        (m) => m.id === target && m.supportsThinking !== undefined
+      )
+    );
+  }
+
+  async queryModelThinkingInfo(
+    modelId?: string,
+    signal?: AbortSignal
+  ): Promise<ModelThinkingInfo> {
+    const target = this.resolveModelId(modelId);
+    if (!target) {
+      return { supported: false, levels: [], defaultLevel: "minimal", mode: "none" };
+    }
+    if (isOllamaModelId(target)) {
+      return this.ollamaService.queryThinkingInfo(target, signal);
+    }
+    if (isLlamaCppModelId(target)) {
+      return this.llamaCppService.queryThinkingInfo(target, signal);
+    }
+
+    const cachedMem = this.geminiThinkingCache.get(target);
+    if (cachedMem) return cachedMem;
+
+    const cachedModel = this.settings.cachedModels?.find((m) => m.id === target);
+    if (
+      cachedModel &&
+      cachedModel.supportsThinking !== undefined &&
+      cachedModel.thinkingLevels
+    ) {
+      const info = this.getModelThinkingInfo(target);
+      this.geminiThinkingCache.set(target, info);
+      return info;
+    }
+
+    let apiThinking: boolean | undefined = undefined;
+    if (this.resolveApiKey()) {
+      try {
+        const m = await this.ai().models.get({ model: target });
+        if (typeof m.thinking === "boolean") {
+          apiThinking = m.thinking;
+        }
+      } catch {
+        // Non-fatal: fall back to model ID inference
+      }
+    }
+
+    const info = inferGeminiThinkingInfo(target, apiThinking);
+    this.geminiThinkingCache.set(target, info);
+    return info;
   }
 
   resolveThinkingLevel(modelId?: string): ThinkingLevel {
-    const lvl: ThinkingLevel = this.settings.thinkingLevel ?? "medium";
-    if (lvl === "minimal" && this.doesModelDowngradeMinimal(modelId)) {
+    const target = this.resolveModelId(modelId);
+    if (isOllamaModelId(target)) {
+      return this.ollamaService.resolveThinkingLevel(target);
+    }
+    if (isLlamaCppModelId(target)) {
+      return this.llamaCppService.resolveThinkingLevel(target);
+    }
+    const info = this.getModelThinkingInfo(target);
+    if (!info.supported || info.levels.length === 0) {
+      return info.defaultLevel;
+    }
+    const saved = this.settings.modelThinkingLevels?.[target];
+    if (saved && info.levels.includes(saved)) {
+      return saved;
+    }
+    if (saved === "minimal" && info.levels.includes("low")) {
       return "low";
     }
-    return lvl;
+    if (saved === "xhigh" && info.levels.includes("high")) {
+      return "high";
+    }
+    return info.defaultLevel;
   }
 
   public resolveModelId(modelOverride?: string): string {
@@ -378,7 +563,18 @@ export class GeminiService {
         }
         const id = name.replace(/^models\//, "");
         if (id) {
-          mapped.push({ id, displayName });
+          const info = inferGeminiThinkingInfo(
+            id,
+            typeof m.thinking === "boolean" ? m.thinking : undefined
+          );
+          this.geminiThinkingCache.set(id, info);
+          mapped.push({
+            id,
+            displayName,
+            supportsThinking: info.supported,
+            thinkingLevels: info.levels,
+            defaultThinkingLevel: info.defaultLevel,
+          });
         }
       }
       this.geminiReachable = true;
@@ -444,6 +640,7 @@ export class GeminiService {
     this.currentAbortController = new AbortController();
     const signal = this.currentAbortController.signal;
 
+    const thinkingInfo = await this.queryModelThinkingInfo(model, signal);
     const thinkingLevel = this.resolveThinkingLevel(model);
     const basePrompt = await this.resolveBaseSystemPrompt(model);
     const localOnly = conv.localOnly ?? this.settings.localOnly ?? false;
@@ -463,8 +660,13 @@ export class GeminiService {
       store: !localOnly,
       system_instruction: this.buildSystemInstruction(basePrompt, opts.scopePaths, Boolean(opts.tools)),
       generation_config: {
-        thinking_level: thinkingLevel,
-        thinking_summaries: this.settings.includeReasoning !== false ? "auto" : "none",
+        ...(thinkingInfo.supported
+          ? {
+              thinking_level: thinkingLevel,
+              thinking_summaries:
+                this.settings.includeReasoning !== false ? "auto" : "none",
+            }
+          : {}),
         max_output_tokens: maxOutputTokens,
         ...(this.settings.overrideTemperature
           ? { temperature: this.settings.temperature ?? 0.7 }
@@ -1027,6 +1229,7 @@ Rules:
     if (!resolvedModel || !this.resolveApiKey()) return "";
 
     try {
+      const thinkingInfo = this.getModelThinkingInfo(resolvedModel);
       const interactions = this.ai().interactions as unknown as InteractionsClient;
       const resp = await interactions.create({
         model: resolvedModel,
@@ -1034,8 +1237,12 @@ Rules:
         store: false,
         input: `Summarize the following user inquiry into a short, concise thread title of 3 to 6 words. Do not use quotes, punctuation, or preamble. Return ONLY the title:\n\n${userMessage.slice(0, 500)}`,
         generation_config: {
-          thinking_level: this.doesModelDowngradeMinimal(resolvedModel) ? "low" : "minimal",
-          thinking_summaries: "none",
+          ...(thinkingInfo.supported
+            ? {
+                thinking_level: thinkingInfo.levels[0] || "minimal",
+                thinking_summaries: "none",
+              }
+            : {}),
           max_output_tokens: 25,
         },
       });

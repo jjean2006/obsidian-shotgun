@@ -8,6 +8,7 @@ import {
   ShotgunPluginSettings,
   MessageUsage,
   ModelOption,
+  ModelThinkingInfo,
   StoredStep,
   ThinkingLevel,
   ToolEvent,
@@ -70,6 +71,35 @@ interface HttpStatusError extends Error {
 
 const CAPABILITY_TTL_MS = 5 * 60 * 1000;
 const KNOWN_THINKING_NAME_RE = /\b(qwen3|deepseek-r1|qwq|gpt-oss)\b/i;
+
+const VALID_THINKING_LEVELS: ReadonlySet<ThinkingLevel> = new Set([
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+]);
+
+function capabilitiesToThinkingInfo(caps: OllamaCapabilities): ModelThinkingInfo {
+  if (caps.thinkingMode === "none") {
+    return { supported: false, levels: [], defaultLevel: "minimal", mode: "none" };
+  }
+  if (caps.thinkingMode === "levels") {
+    const levels = (caps.thinkingValues || []).filter((v): v is ThinkingLevel =>
+      VALID_THINKING_LEVELS.has(v as ThinkingLevel)
+    );
+    if (levels.length > 0) {
+      const defaultLevel = levels.includes("medium") ? "medium" : levels[0];
+      return { supported: true, levels, defaultLevel, mode: "levels" };
+    }
+  }
+  return {
+    supported: true,
+    levels: ["minimal", "low", "medium", "high"],
+    defaultLevel: "medium",
+    mode: "boolean",
+  };
+}
 
 export class OllamaService {
   private settings: ShotgunPluginSettings;
@@ -309,6 +339,55 @@ export class OllamaService {
     return caps;
   }
 
+  public getCachedThinkingInfo(modelId: string): ModelThinkingInfo | null {
+    const baseUrl = this.getBaseUrl();
+    const modelName = stripOllamaPrefix(modelId);
+    const cacheKey = `${baseUrl}::${modelName}`;
+    const cached = this.capabilityCache.get(cacheKey);
+    if (cached && Date.now() - cached.checkedAt < CAPABILITY_TTL_MS) {
+      return capabilitiesToThinkingInfo(cached);
+    }
+    return null;
+  }
+
+  public async queryThinkingInfo(
+    modelId: string,
+    signal?: AbortSignal
+  ): Promise<ModelThinkingInfo> {
+    const baseUrl = this.getBaseUrl();
+    const modelName = stripOllamaPrefix(modelId);
+    const caps = await this.getCapabilities(baseUrl, modelName, signal);
+    return capabilitiesToThinkingInfo(caps);
+  }
+
+  public resolveThinkingLevel(
+    modelId: string,
+    caps?: OllamaCapabilities
+  ): ThinkingLevel {
+    const info = caps
+      ? capabilitiesToThinkingInfo(caps)
+      : this.getCachedThinkingInfo(modelId) ?? {
+          supported: true,
+          levels: ["minimal", "low", "medium", "high"] as ThinkingLevel[],
+          defaultLevel: "medium" as ThinkingLevel,
+          mode: "boolean" as const,
+        };
+    if (!info.supported || info.levels.length === 0) {
+      return info.defaultLevel;
+    }
+    const saved = this.settings.modelThinkingLevels?.[modelId];
+    if (saved && info.levels.includes(saved)) {
+      return saved;
+    }
+    if (saved === "minimal" && info.levels.includes("low")) {
+      return "low";
+    }
+    if (saved === "xhigh" && info.levels.includes("high")) {
+      return "high";
+    }
+    return info.defaultLevel;
+  }
+
   private resolveThinkParam(
     caps: OllamaCapabilities,
     thinkingLevel: ThinkingLevel,
@@ -399,7 +478,7 @@ export class OllamaService {
     if (signal.aborted) return;
 
     const maxOutputTokens = this.settings.maxTokens ?? 32768;
-    const thinkingLevel: ThinkingLevel = this.settings.thinkingLevel ?? "medium";
+    const thinkingLevel: ThinkingLevel = this.resolveThinkingLevel(opts.model, caps);
     const includeReasoning = this.settings.includeReasoning !== false;
     const maxSteps = Math.max(1, this.settings.maxToolSteps ?? 15);
 

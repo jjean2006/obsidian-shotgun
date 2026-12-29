@@ -8,6 +8,7 @@ import {
   ShotgunPluginSettings,
   MessageUsage,
   ModelOption,
+  ModelThinkingInfo,
   StoredStep,
   ThinkingLevel,
   ToolEvent,
@@ -71,9 +72,15 @@ interface HttpStatusError extends Error {
   code?: string;
 }
 
+const CAPABILITY_TTL_MS = 5 * 60_000;
+
 export class LlamaCppService {
   private settings: ShotgunPluginSettings;
   public lastReachable: boolean | null = null;
+  private thinkingInfoCache = new Map<
+    string,
+    { info: ModelThinkingInfo; checkedAt: number }
+  >();
 
   constructor(settings: ShotgunPluginSettings) {
     this.settings = settings;
@@ -85,6 +92,79 @@ export class LlamaCppService {
 
   getBaseUrl(): string {
     return normalizeLlamaCppBaseUrl(this.settings.llamaCppBaseUrl);
+  }
+
+  public getCachedThinkingInfo(modelId: string): ModelThinkingInfo | null {
+    const cacheKey = `${this.getBaseUrl()}::${stripLlamaCppPrefix(modelId)}`;
+    const cached = this.thinkingInfoCache.get(cacheKey);
+    if (cached && Date.now() - cached.checkedAt < CAPABILITY_TTL_MS) {
+      return cached.info;
+    }
+    return null;
+  }
+
+  public async queryThinkingInfo(
+    modelId: string,
+    signal?: AbortSignal
+  ): Promise<ModelThinkingInfo> {
+    const cached = this.getCachedThinkingInfo(modelId);
+    if (cached) return cached;
+
+    const baseUrl = this.getBaseUrl();
+    const cacheKey = `${baseUrl}::${stripLlamaCppPrefix(modelId)}`;
+    let info: ModelThinkingInfo = {
+      supported: true,
+      levels: ["minimal", "low", "medium", "high"],
+      defaultLevel: "medium",
+      mode: "boolean",
+    };
+
+    try {
+      const props = await requestJson("GET", `${baseUrl}/props`, undefined, {
+        timeoutMs: 2500,
+        headers: this.getAuthHeaders(),
+        signal,
+      });
+      const caps = isRecord(props.chat_template_caps)
+        ? props.chat_template_caps
+        : undefined;
+      if (caps && caps.supports_thinking === false) {
+        info = {
+          supported: false,
+          levels: [],
+          defaultLevel: "minimal",
+          mode: "none",
+        };
+      }
+    } catch {
+      // /props is optional; keep boolean default
+    }
+
+    this.thinkingInfoCache.set(cacheKey, { info, checkedAt: Date.now() });
+    return info;
+  }
+
+  public resolveThinkingLevel(modelId: string): ThinkingLevel {
+    const info = this.getCachedThinkingInfo(modelId) ?? {
+      supported: true,
+      levels: ["minimal", "low", "medium", "high"] as ThinkingLevel[],
+      defaultLevel: "medium" as ThinkingLevel,
+      mode: "boolean" as const,
+    };
+    if (!info.supported || info.levels.length === 0) {
+      return info.defaultLevel;
+    }
+    const saved = this.settings.modelThinkingLevels?.[modelId];
+    if (saved && info.levels.includes(saved)) {
+      return saved;
+    }
+    if (saved === "minimal" && info.levels.includes("low")) {
+      return "low";
+    }
+    if (saved === "xhigh" && info.levels.includes("high")) {
+      return "high";
+    }
+    return info.defaultLevel;
   }
 
   private getAuthHeaders(): Record<string, string> {
@@ -227,7 +307,7 @@ export class LlamaCppService {
     }
 
     const maxOutputTokens = this.settings.maxTokens ?? 32768;
-    const thinkingLevel: ThinkingLevel = this.settings.thinkingLevel ?? "medium";
+    const thinkingLevel: ThinkingLevel = this.resolveThinkingLevel(opts.model);
     const includeReasoning = this.settings.includeReasoning !== false;
     const maxSteps = Math.max(1, this.settings.maxToolSteps ?? 15);
 

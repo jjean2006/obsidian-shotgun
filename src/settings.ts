@@ -13,7 +13,7 @@ import {
   TextComponent,
 } from "obsidian";
 import type ShotgunPlugin from "./main";
-import { ShotgunPluginSettings, ProviderId, ThinkingLevel } from "./types";
+import { ShotgunPluginSettings, ProviderId } from "./types";
 import { DEFAULT_OLLAMA_BASE_URL, isOllamaModelId } from "./services/ollamaService";
 import { DEFAULT_LLAMA_CPP_BASE_URL, isLlamaCppModelId } from "./services/llamaCppService";
 import { getErrorMessage } from "./services/messageUtils";
@@ -32,7 +32,7 @@ export const DEFAULT_SETTINGS: ShotgunPluginSettings = {
   llamaCppBaseUrl: DEFAULT_LLAMA_CPP_BASE_URL,
   llamaCppApiKey: "",
   cachedLlamaCppModels: [],
-  thinkingLevel: "medium",
+  modelThinkingLevels: {},
   overrideTemperature: false,
   maxToolSteps: 15,
   enableWebSearch: true,
@@ -552,25 +552,6 @@ export class ShotgunSettingTab extends PluginSettingTab {
               .onChange(async (value) => {
                 this.plugin.settings.customModel = value.trim();
                 await this.plugin.saveSettings();
-              });
-          });
-        },
-      },
-      {
-        name: "Thinking level",
-        desc: "How much models think before answering. Gemini models without Minimal (3.8 Flash, 4 Argon) use Low instead.",
-        render: (setting) => {
-          setting.addDropdown((dropdown) => {
-            dropdown
-              .addOption("minimal", "Minimal (fastest)")
-              .addOption("low", "Low")
-              .addOption("medium", "Medium (balanced, recommended)")
-              .addOption("high", "High (deepest)")
-              .setValue(this.plugin.settings.thinkingLevel || "medium")
-              .onChange(async (value) => {
-                this.plugin.settings.thinkingLevel = value as ThinkingLevel;
-                await this.plugin.saveSettings();
-                this.plugin.getChatView()?.refreshThinkingPill();
               });
           });
         },

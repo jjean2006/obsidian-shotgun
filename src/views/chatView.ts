@@ -75,12 +75,14 @@ export class ShotgunChatPanel extends Component implements HoverParent {
   private treeContainerEl!: HTMLElement;
   private messagesContainerEl!: HTMLElement;
   private quotesContainerEl!: HTMLElement;
+  private quotesScrollEl!: HTMLElement;
   private targetNoteBarEl!: HTMLElement;
   private mentionPopoverEl!: HTMLElement;
   private inputTextArea!: HTMLDivElement;
   private privacyBtn!: HTMLButtonElement;
   private sendButton!: HTMLButtonElement;
   private thinkingPillBtn!: HTMLButtonElement;
+  private thinkingQueryInFlightModel: string | null = null;
   private modelPickerEl!: HTMLElement;
   private modelTriggerBtn!: HTMLButtonElement;
   private modelLabelEl!: HTMLElement;
@@ -224,10 +226,29 @@ export class ShotgunChatPanel extends Component implements HoverParent {
       });
     });
 
-    // Quoted Context Dock
+    // Quoted Context Dock (floating horizontal pills above input area)
     this.quotesContainerEl = this.chatContainerEl.createDiv({
       cls: "shotgun-quotes-dock",
+      attr: { "aria-hidden": "true" },
     });
+    this.quotesContainerEl.hidden = true;
+    this.quotesScrollEl = this.quotesContainerEl.createDiv({
+      cls: "shotgun-quotes-scroll",
+    });
+    this.quotesScrollEl.addEventListener(
+      "wheel",
+      (e: WheelEvent) => {
+        if (
+          e.deltaY !== 0 &&
+          e.deltaX === 0 &&
+          this.quotesScrollEl.scrollWidth > this.quotesScrollEl.clientWidth
+        ) {
+          e.preventDefault();
+          this.quotesScrollEl.scrollLeft += e.deltaY;
+        }
+      },
+      { passive: false }
+    );
     this.renderQuotesDock();
 
     // Input Area
@@ -1286,23 +1307,51 @@ export class ShotgunChatPanel extends Component implements HoverParent {
 
   private updateThinkingPillText() {
     if (!this.thinkingPillBtn) return;
-    const level: ThinkingLevel = this.plugin.settings.thinkingLevel || "medium";
+    const modelId = this.plugin.geminiService.resolveModelId(
+      this.getSelectedModelId()
+    );
+    if (!modelId) {
+      this.thinkingPillBtn.hide();
+      return;
+    }
+
+    if (
+      !this.plugin.geminiService.hasQueriedThinkingInfo(modelId) &&
+      this.thinkingQueryInFlightModel !== modelId
+    ) {
+      this.thinkingQueryInFlightModel = modelId;
+      void this.plugin.geminiService.queryModelThinkingInfo(modelId).then(() => {
+        if (this.thinkingQueryInFlightModel === modelId) {
+          this.thinkingQueryInFlightModel = null;
+        }
+        const currentModelId = this.plugin.geminiService.resolveModelId(
+          this.getSelectedModelId()
+        );
+        if (currentModelId === modelId) {
+          this.updateThinkingPillText();
+        }
+      });
+    }
+
+    const info = this.plugin.geminiService.getModelThinkingInfo(modelId);
+    if (!info.supported || info.levels.length === 0) {
+      this.thinkingPillBtn.hide();
+      return;
+    }
+
+    this.thinkingPillBtn.show();
+    const level: ThinkingLevel = this.plugin.geminiService.resolveThinkingLevel(modelId);
     const labels: Record<ThinkingLevel, string> = {
       minimal: "Minimal",
       low: "Low",
       medium: "Medium",
       high: "High",
+      xhigh: "Extra High",
     };
-    const modelId = this.plugin.geminiService.resolveModelId(
-      this.getSelectedModelId()
-    );
     const isOllama = isOllamaModelId(modelId);
     const isLlamaCpp = isLlamaCppModelId(modelId);
     const isLocal = isOllama || isLlamaCpp;
-    const downgraded =
-      !isLocal &&
-      level === "minimal" &&
-      this.plugin.geminiService.doesModelDowngradeMinimal(modelId);
+    const availableLabels = info.levels.map((l) => labels[l]).join(", ");
 
     this.thinkingPillBtn.empty();
     const brainEl = this.thinkingPillBtn.createSpan({ cls: "shotgun-brain-icon" });
@@ -1313,21 +1362,33 @@ export class ShotgunChatPanel extends Component implements HoverParent {
     });
     this.thinkingPillBtn.setAttr(
       "aria-label",
-      isLocal
-        ? `Change Thinking Level (for ${
-            isLlamaCpp ? "llama.cpp" : "Ollama"
-          } thinking models, Minimal disables thinking; Low/Medium/High enables it)`
-        : downgraded
-        ? "Minimal → Low (this model uses Low as its minimum thinking level). Click to change Thinking Level."
-        : "Change Thinking Level"
+      isLocal && info.mode === "boolean"
+        ? `Change Thinking Level for this model (${availableLabels}; Minimal disables thinking)`
+        : `Change Thinking Level for this model (supported: ${availableLabels})`
     );
   }
 
   private async cycleThinkingLevel() {
-    const sequence: ThinkingLevel[] = ["minimal", "low", "medium", "high"];
-    const current: ThinkingLevel = this.plugin.settings.thinkingLevel || "medium";
-    const nextIdx = (sequence.indexOf(current) + 1) % sequence.length;
-    this.plugin.settings.thinkingLevel = sequence[nextIdx];
+    const modelId = this.plugin.geminiService.resolveModelId(
+      this.getSelectedModelId()
+    );
+    if (!modelId) return;
+
+    const info = await this.plugin.geminiService.queryModelThinkingInfo(modelId);
+    if (!info.supported || info.levels.length === 0) {
+      this.updateThinkingPillText();
+      return;
+    }
+
+    const current = this.plugin.geminiService.resolveThinkingLevel(modelId);
+    const idx = info.levels.indexOf(current);
+    const nextIdx = idx >= 0 ? (idx + 1) % info.levels.length : 0;
+    const nextLevel = info.levels[nextIdx];
+
+    if (!this.plugin.settings.modelThinkingLevels) {
+      this.plugin.settings.modelThinkingLevels = {};
+    }
+    this.plugin.settings.modelThinkingLevels[modelId] = nextLevel;
     await this.plugin.saveSettings();
     this.updateThinkingPillText();
   }
@@ -1409,7 +1470,7 @@ export class ShotgunChatPanel extends Component implements HoverParent {
 
   addQuote(quote: QuotedContext) {
     this.activeQuotes.push(quote);
-    this.renderQuotesDock();
+    this.renderQuotesDock(true);
     this.focusInput();
   }
 
@@ -1494,18 +1555,40 @@ export class ShotgunChatPanel extends Component implements HoverParent {
     return out;
   }
 
-  private renderQuotesDock() {
-    this.quotesContainerEl.empty();
+  private renderQuotesDock(scrollToEnd = false) {
+    if (!this.quotesContainerEl || !this.quotesScrollEl) return;
 
     if (this.activeQuotes.length === 0) {
-      this.quotesContainerEl.hide();
+      if (this.quotesContainerEl.hidden && !this.quotesContainerEl.classList.contains("is-open")) {
+        this.quotesScrollEl.empty();
+        return;
+      }
+
+      this.quotesContainerEl.classList.remove("is-open");
+      this.quotesContainerEl.setAttr("aria-hidden", "true");
+
+      const transitions = this.quotesContainerEl
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition);
+
+      if (transitions.length === 0) {
+        this.quotesContainerEl.hidden = true;
+        this.quotesScrollEl.empty();
+      } else {
+        void Promise.allSettled(transitions.map((t) => t.finished)).then(() => {
+          if (!this.quotesContainerEl.classList.contains("is-open")) {
+            this.quotesContainerEl.hidden = true;
+            this.quotesScrollEl.empty();
+          }
+        });
+      }
       return;
     }
 
-    this.quotesContainerEl.show();
+    this.quotesScrollEl.empty();
     for (let i = 0; i < this.activeQuotes.length; i++) {
       const q = this.activeQuotes[i];
-      const pill = this.quotesContainerEl.createDiv({ cls: "shotgun-quote-pill" });
+      const pill = this.quotesScrollEl.createDiv({ cls: "shotgun-quote-pill" });
 
       const iconSpan = pill.createSpan({ cls: "shotgun-quote-icon" });
       setIcon(iconSpan, "quote-glyph");
@@ -1529,13 +1612,32 @@ export class ShotgunChatPanel extends Component implements HoverParent {
 
       const removeBtn = pill.createEl("button", {
         cls: "shotgun-quote-remove",
-        attr: { "aria-label": "Remove quote" },
+        attr: { "aria-label": "Remove quote", type: "button" },
       });
       setIcon(removeBtn, "x");
       removeBtn.onclick = () => {
         this.activeQuotes.splice(i, 1);
         this.renderQuotesDock();
       };
+    }
+
+    if (this.quotesContainerEl.hidden) {
+      this.quotesContainerEl.hidden = false;
+      this.quotesContainerEl.removeAttribute("aria-hidden");
+      // Force layout so block-size: 0 -> auto transitions smoothly
+      void this.quotesContainerEl.offsetHeight;
+    }
+
+    this.quotesContainerEl.classList.add("is-open");
+    this.quotesContainerEl.removeAttribute("aria-hidden");
+
+    if (scrollToEnd) {
+      window.requestAnimationFrame(() => {
+        this.quotesScrollEl.scrollTo({
+          left: this.quotesScrollEl.scrollWidth,
+          behavior: "smooth",
+        });
+      });
     }
   }
 
